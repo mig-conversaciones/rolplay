@@ -225,6 +225,7 @@ $user = $user ?? [];
 
                             <!-- Botón de acción -->
                             <form method="post" action="<?= Router::url('/learner/programs/' . $programId . '/start-dynamic') ?>" style="margin:0;">
+                                <?= \App\Core\Controller::csrfField() ?>
                                 <button type="submit" class="btn btn-primary" style="width:100%; padding:12px; font-size:1rem; justify-content:center; display:flex; align-items:center; gap:8px;">
                                     <svg style="width:20px; height:20px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>

@@ -8,6 +8,22 @@ use App\Core\Model;
 
 final class User extends Model
 {
+    public function countAll(): int
+    {
+        $row = $this->fetchOne('SELECT COUNT(*) AS total FROM users');
+        return (int) ($row['total'] ?? 0);
+    }
+
+    public function countByRole(string $role): int
+    {
+        $row = $this->fetchOne(
+            'SELECT COUNT(*) AS total FROM users WHERE role = :role',
+            ['role' => $role]
+        );
+
+        return (int) ($row['total'] ?? 0);
+    }
+
     public function findByEmail(string $email): ?array
     {
         return $this->fetchOne(
@@ -41,6 +57,44 @@ final class User extends Model
         return $this->fetchAll($sql);
     }
 
+    public function paginate(array $filters, int $page = 1, int $perPage = 15): array
+    {
+        $page = max(1, $page);
+        $perPage = max(1, min(100, $perPage));
+        $offset = ($page - 1) * $perPage;
+
+        [$whereSql, $params] = $this->buildUserFilters($filters);
+        $params['limit'] = $perPage;
+        $params['offset'] = $offset;
+
+        $sql = "SELECT id, name, email, role, ficha, programa, active, created_at, updated_at
+                FROM users
+                {$whereSql}
+                ORDER BY created_at DESC, id DESC
+                LIMIT :limit OFFSET :offset";
+
+        return $this->fetchAllWithIntegers($sql, $params, ['limit', 'offset']);
+    }
+
+    public function countFiltered(array $filters): int
+    {
+        [$whereSql, $params] = $this->buildUserFilters($filters);
+        $row = $this->fetchOne("SELECT COUNT(*) AS total FROM users {$whereSql}", $params);
+        return (int) ($row['total'] ?? 0);
+    }
+
+    public function paginateLearners(array $filters, int $page = 1, int $perPage = 15): array
+    {
+        $filters['role'] = 'aprendiz';
+        return $this->paginate($filters, $page, $perPage);
+    }
+
+    public function countFilteredLearners(array $filters): int
+    {
+        $filters['role'] = 'aprendiz';
+        return $this->countFiltered($filters);
+    }
+
     public function findByRole(string $role): array
     {
         $sql = 'SELECT id, name, email, role, ficha, programa, active, created_at, updated_at
@@ -54,6 +108,16 @@ final class User extends Model
     public function findById(int $id): ?array
     {
         $sql = 'SELECT id, name, email, role, ficha, programa, active, created_at, updated_at
+                FROM users
+                WHERE id = :id
+                LIMIT 1';
+
+        return $this->fetchOne($sql, ['id' => $id]);
+    }
+
+    public function findAuthById(int $id): ?array
+    {
+        $sql = 'SELECT id, name, email, password, role, ficha, programa, active, created_at, updated_at
                 FROM users
                 WHERE id = :id
                 LIMIT 1';
@@ -153,5 +217,59 @@ final class User extends Model
                 LIMIT {$limit}";
 
         return $this->fetchAll($sql, []);
+    }
+
+    private function buildUserFilters(array $filters): array
+    {
+        $conditions = [];
+        $params = [];
+
+        $role = trim((string) ($filters['role'] ?? ''));
+        if ($role !== '') {
+            $conditions[] = 'role = :role';
+            $params['role'] = $role;
+        }
+
+        $name = trim((string) ($filters['name'] ?? ''));
+        if ($name !== '') {
+            $conditions[] = 'name LIKE :name';
+            $params['name'] = '%' . $name . '%';
+        }
+
+        $email = trim((string) ($filters['email'] ?? ''));
+        if ($email !== '') {
+            $conditions[] = 'email LIKE :email';
+            $params['email'] = '%' . $email . '%';
+        }
+
+        $ficha = trim((string) ($filters['ficha'] ?? ''));
+        if ($ficha !== '') {
+            $conditions[] = 'ficha LIKE :ficha';
+            $params['ficha'] = '%' . $ficha . '%';
+        }
+
+        $status = trim((string) ($filters['status'] ?? ''));
+        if ($status === 'active') {
+            $conditions[] = 'active = 1';
+        } elseif ($status === 'inactive') {
+            $conditions[] = 'active = 0';
+        }
+
+        $whereSql = $conditions === [] ? '' : 'WHERE ' . implode(' AND ', $conditions);
+
+        return [$whereSql, $params];
+    }
+
+    private function fetchAllWithIntegers(string $sql, array $params, array $intKeys): array
+    {
+        $stmt = $this->db->prepare($sql);
+
+        foreach ($params as $key => $value) {
+            $type = in_array($key, $intKeys, true) ? \PDO::PARAM_INT : \PDO::PARAM_STR;
+            $stmt->bindValue(':' . $key, $value, $type);
+        }
+
+        $stmt->execute();
+        return $stmt->fetchAll();
     }
 }

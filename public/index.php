@@ -5,17 +5,26 @@ declare(strict_types=1);
 use App\Core\Env;
 use App\Core\Router;
 
-// Basic error handling for development
+// Error handling: safe default until .env is loaded
 error_reporting(E_ALL);
-ini_set('display_errors', '1');
+ini_set('display_errors', '0');
 ini_set('default_charset', 'UTF-8');
 
 if (!headers_sent()) {
     header('Content-Type: text/html; charset=utf-8');
 }
 
-// Ensure session is available early
+// Ensure session is available early with secure cookie settings
 if (session_status() !== PHP_SESSION_ACTIVE) {
+    $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+               || ($_SERVER['SERVER_PORT'] ?? 80) == 443;
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path'     => '/',
+        'secure'   => $isHttps,
+        'httponly' => true,
+        'samesite' => 'Strict',
+    ]);
     session_start();
 }
 
@@ -31,6 +40,9 @@ if (file_exists($composerAutoload)) {
 
 // 2) Load environment variables (.env)
 Env::load($root . '/.env');
+
+// 2.1) Apply debug mode from env
+ini_set('display_errors', (getenv('APP_DEBUG') === 'true') ? '1' : '0');
 
 // 3) Load configuration files (best-effort)
 $configDir = $root . '/config';
@@ -51,6 +63,15 @@ $timezone = $appConfig['timezone'] ?? ($_ENV['APP_TIMEZONE'] ?? 'UTC');
 date_default_timezone_set($timezone);
 
 // 4) Define routes and dispatch
-$router = new Router();
-require $root . '/app/routes.php';
-$router->dispatch();
+try {
+    $router = new Router();
+    require $root . '/app/routes.php';
+    $router->dispatch();
+} catch (\RuntimeException $e) {
+    error_log($e->getMessage());
+    http_response_code(500);
+    $debug = getenv('APP_DEBUG') === 'true';
+    echo $debug
+        ? '<pre>' . htmlspecialchars($e->getMessage()) . '</pre>'
+        : '<p>Error interno del servidor. Por favor, intenta más tarde.</p>';
+}

@@ -1,5 +1,5 @@
 {
-    "name": "rolplay-edu/online-version",
+    "name": "rolplay-edu/online",
     "description": "RolPlay EDU - Plataforma Gamificada para el Desarrollo de Competencias Transversales",
     "type": "project",
     "license": "proprietary",
@@ -28,6 +28,11 @@
             "App\\Services\\": "app/services/",
             "App\\Middleware\\": "app/middleware/"
         }
+    },
+    "scripts": {
+        "smoke:release": [
+            "@php scripts/release_smoke_check.php"
+        ]
     },
     "config": {
         "optimize-autoloader": true,

@@ -64,7 +64,7 @@ final class InstructorReport extends Model
                        COALESCE(AVG(s.final_score), 0) AS avg_score
                 FROM scenarios sc
                 LEFT JOIN sessions s ON s.scenario_id = sc.id
-                WHERE sc.active = 1 {$areaFilter}
+                WHERE sc.is_active = 1 {$areaFilter}
                 GROUP BY sc.id, sc.title, sc.area, sc.difficulty
                 ORDER BY sessions_count DESC, avg_score DESC
                 LIMIT {$limit}";
@@ -126,7 +126,7 @@ final class InstructorReport extends Model
         $rows = $this->fetchAll(
             "SELECT DISTINCT area
              FROM scenarios
-             WHERE active = 1 AND area IS NOT NULL AND area <> ''
+             WHERE is_active = 1 AND area IS NOT NULL AND area <> ''
              ORDER BY area ASC"
         );
 

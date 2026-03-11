@@ -46,7 +46,7 @@ body {
 
 /* Convex (Protruding) */
 .neu-convex {
-  background: linear-gradient(145deg, #f0f5fd, #cacfdo);
+  background: linear-gradient(145deg, #f0f5fd, #cacfd0);
   box-shadow: 9px 9px 16px var(--shadow-dark), 
               -9px -9px 16px var(--shadow-light);
 }

@@ -30,6 +30,9 @@ $isInstructorView = $isInstructorView ?? false;
                 <i class="fas fa-arrow-left mr-1"></i> Volver
             </a>
             <?php if ($isInstructorView): ?>
+                <a class="neu-flat px-4 py-2 rounded-full text-sm" href="<?= Router::url('/instructor/routes/' . (int) ($route['id'] ?? 0) . '/edit') ?>">
+                    <i class="fas fa-pen mr-1"></i> Editar
+                </a>
                 <a class="neu-btn-primary px-4 py-2 rounded-full text-sm" href="<?= Router::url('/instructor/routes/create') ?>">
                     <i class="fas fa-plus mr-1"></i> Nueva ruta
                 </a>

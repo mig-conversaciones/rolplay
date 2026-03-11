@@ -8,6 +8,7 @@ $scenarios = $scenarios ?? [];
 $success = $success ?? null;
 ?>
 
+<div id="admin-scenarios-page">
 <!-- Header -->
 <div class="mb-8">
     <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -24,6 +25,11 @@ $success = $success ?? null;
             <i class="fas fa-arrow-left"></i> Dashboard
         </a>
     </div>
+    <?php if (!empty($scenarios)): ?>
+        <div class="mt-4 text-sm text-neu-text-light">
+            <span id="scenario-results-count"><?= count($scenarios) ?></span> escenario(s) visible(s)
+        </div>
+    <?php endif; ?>
 </div>
 
 <!-- Estadísticas rápidas -->
@@ -102,7 +108,7 @@ $success = $success ?? null;
             <h3 class="text-2xl font-bold text-neu-text-main mb-2">No hay escenarios</h3>
         </div>
     <?php else: ?>
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto" id="scenarios-table-wrapper">
             <table class="w-full" id="scenarios-table">
                 <thead class="neu-convex">
                     <tr>
@@ -154,6 +160,7 @@ $success = $success ?? null;
                                 <form method="POST"
                                       action="<?= Router::url('/admin/scenarios/' . $scenario['id'] . '/toggle') ?>"
                                       class="inline">
+                                    <?= \App\Core\Controller::csrfField() ?>
                                     <button type="submit"
                                             class="neu-btn-primary px-4 py-2 rounded-full text-sm">
                                         <?= ($scenario['is_active'] ?? 1) ? 'Activo' : 'Inactivo' ?>
@@ -167,12 +174,30 @@ $success = $success ?? null;
                                        target="_blank">
                                         <i class="fas fa-eye"></i>
                                     </a>
+                                    <form method="POST"
+                                          action="<?= Router::url('/scenarios/' . $scenario['id'] . '/delete') ?>"
+                                          data-confirm-message="Se eliminara este escenario y se quitara de las rutas donde este asignado. Continuar?"
+                                          data-confirm-title="Eliminar escenario"
+                                          data-confirm-accept="Eliminar">
+                                        <?= \App\Core\Controller::csrfField() ?>
+                                        <button type="submit" class="neu-icon-btn text-red-700">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </form>
                                 </div>
                             </td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
             </table>
+        </div>
+        <div id="scenario-no-results" class="hidden p-12 text-center border-t border-neu-shadow-dark">
+            <div class="text-5xl mb-4"><i class="fas fa-filter text-neu-text-light"></i></div>
+            <h3 class="text-xl font-bold text-neu-text-main mb-2">No hay escenarios con esos filtros</h3>
+            <p class="text-neu-text-light mb-4">Prueba con otra combinacion de area, dificultad o estado.</p>
+            <button type="button" data-reset-filters class="neu-flat px-4 py-2 rounded-full text-sm">
+                <i class="fas fa-rotate-left mr-1"></i> Limpiar filtros
+            </button>
         </div>
     <?php endif; ?>
 </div>
@@ -190,32 +215,5 @@ $success = $success ?? null;
     </ul>
 </div>
 
-<script>
-    // Filtrado en tiempo real
-    function applyFilters() {
-        const areaFilter = document.getElementById('filter-area').value.toLowerCase();
-        const difficultyFilter = document.getElementById('filter-difficulty').value.toLowerCase();
-        const statusFilter = document.getElementById('filter-status').value;
-        const rows = document.querySelectorAll('#scenarios-table tbody tr');
-
-        rows.forEach(row => {
-            const area = row.getAttribute('data-area').toLowerCase();
-            const difficulty = row.getAttribute('data-difficulty').toLowerCase();
-            const status = row.getAttribute('data-status');
-
-            const matchesArea = !areaFilter || area === areaFilter;
-            const matchesDifficulty = !difficultyFilter || difficulty === difficultyFilter;
-            const matchesStatus = !statusFilter || status === statusFilter;
-
-            if (matchesArea && matchesDifficulty && matchesStatus) {
-                row.style.display = '';
-            } else {
-                row.style.display = 'none';
-            }
-        });
-    }
-
-    document.getElementById('filter-area')?.addEventListener('change', applyFilters);
-    document.getElementById('filter-difficulty')?.addEventListener('change', applyFilters);
-    document.getElementById('filter-status')?.addEventListener('change', applyFilters);
-</script>
+<script src="<?= Router::url('/assets/js/pages/admin-scenarios-index.js') ?>"></script>
+</div>

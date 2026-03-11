@@ -15,9 +15,9 @@ $puterEnabled = ($settings['puter_enabled'] ?? '1') === '1';
 $puterAutoLogin = ($settings['puter_auto_login'] ?? '0') === '1';
 $puterLoginHint = (string) ($settings['puter_login_hint'] ?? '');
 $puterPromptMode = (string) ($settings['puter_prompt_mode'] ?? 'login');
-$puterPasswordSet = (string) ($settings['puter_password'] ?? '') !== '';
 ?>
 
+<div id="admin-settings-page">
 <!-- Header -->
 <div class="mb-8">
     <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -38,6 +38,7 @@ $puterPasswordSet = (string) ($settings['puter_password'] ?? '') !== '';
 
 <!-- Secciones de configuración -->
 <form method="POST" action="<?= Router::url('/admin/settings') ?>" class="space-y-6">
+<?= \App\Core\Controller::csrfField() ?>
 <div class="grid md:grid-cols-2 gap-6">
     <!-- Configuración General -->
     <div class="neu-flat p-6">
@@ -67,12 +68,12 @@ $puterPasswordSet = (string) ($settings['puter_password'] ?? '') !== '';
             <div class="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
                 <div>
                     <p class="font-semibold text-neu-text-main">Modo de Mantenimiento</p>
-                    <p class="text-sm text-neu-text-light">
+                    <p id="maintenance-status-text" class="text-sm text-neu-text-light">
                         <?= $maintenanceMode ? 'Mantenimiento activado' : 'Sistema operativo normal' ?>
                     </p>
                 </div>
                 <label class="relative inline-flex items-center cursor-pointer">
-                    <input type="checkbox" name="maintenance_mode" value="1" class="sr-only peer" <?= $maintenanceMode ? 'checked' : '' ?>>
+                    <input type="checkbox" name="maintenance_mode" value="1" class="sr-only peer" data-maintenance-toggle <?= $maintenanceMode ? 'checked' : '' ?>>
                     <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-sena-green/30 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-sena-green"></div>
                 </label>
             </div>
@@ -98,11 +99,11 @@ $puterPasswordSet = (string) ($settings['puter_password'] ?? '') !== '';
                         </div>
                     </div>
                     <label class="relative inline-flex items-center cursor-pointer">
-                        <input type="checkbox" name="puter_enabled" value="1" class="sr-only peer" <?= $puterEnabled ? 'checked' : '' ?>>
+                        <input type="checkbox" name="puter_enabled" value="1" class="sr-only peer" data-puter-toggle <?= $puterEnabled ? 'checked' : '' ?>>
                         <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-sena-green/30 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-sena-green"></div>
                     </label>
                 </div>
-                <div class="mt-4 grid gap-3">
+                <div id="puter-settings-fields" class="mt-4 grid gap-3">
                     <div>
                         <label for="puter_login_hint" class="block text-sm font-semibold text-neu-text-main mb-2">Usuario / correo Puter</label>
                         <input type="text"
@@ -112,18 +113,9 @@ $puterPasswordSet = (string) ($settings['puter_password'] ?? '') !== '';
                                class="neu-input w-full"
                                placeholder="cuenta@ejemplo.test">
                     </div>
-                    <div>
-                        <label for="puter_password" class="block text-sm font-semibold text-neu-text-main mb-2">Contrasena Puter</label>
-                        <input type="password"
-                               id="puter_password"
-                               name="puter_password"
-                               value=""
-                               class="neu-input w-full"
-                               placeholder="<?= $puterPasswordSet ? '********' : 'Ingresa la contrasena' ?>"
-                               autocomplete="new-password">
-                        <p class="text-xs text-neu-text-light mt-2">
-                            Por seguridad no se muestra. Deja vacio para conservar la actual.
-                        </p>
+                    <div class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">
+                        Por seguridad, la aplicacion ya no almacena contrasenas de Puter en el servidor.
+                        El acceso debe completarse en el flujo propio de Puter.
                     </div>
                     <div class="grid md:grid-cols-2 gap-3">
                         <div>
@@ -146,7 +138,7 @@ $puterPasswordSet = (string) ($settings['puter_password'] ?? '') !== '';
                         </div>
                     </div>
                     <p class="text-xs text-neu-text-light">
-                        Nota: Puter puede solicitar login en ventana propia. El sistema usa este usuario como pista para el acceso.
+                        Nota: Puter puede solicitar login en ventana propia. El sistema solo conserva este usuario como pista para el acceso.
                     </p>
                 </div>
             </div>
@@ -299,20 +291,39 @@ $puterPasswordSet = (string) ($settings['puter_password'] ?? '') !== '';
         Acciones del Sistema
     </h2>
     <form method="POST" action="<?= Router::url('/admin/settings/action') ?>">
-    <div class="grid md:grid-cols-4 gap-4">
-        <button type="submit" name="action" value="clear_cache" class="group neu-flat p-6 rounded-xl text-center transition-all duration-300 hover:shadow-lg hover:-translate-y-1 border-2 border-transparent hover:border-sena-blue">
+    <?= \App\Core\Controller::csrfField() ?>
+    <div class="grid md:grid-cols-5 gap-4">
+        <button type="submit" name="action" value="retroactive_achievements" class="group neu-flat p-6 rounded-xl text-center transition-all duration-300 hover:shadow-lg hover:-translate-y-1 border-2 border-transparent hover:border-yellow-500"
+                data-confirm-message="Ejecutar revision retroactiva de logros? Esto puede tardar unos segundos."
+                data-confirm-title="Ejecutar revision"
+                data-confirm-accept="Continuar">
+            <div class="w-14 h-14 mx-auto mb-3 rounded-full bg-yellow-100 flex items-center justify-center transition-all duration-300 group-hover:bg-yellow-500">
+                <i class="fas fa-trophy text-xl text-yellow-600 group-hover:text-white"></i>
+            </div>
+            <p class="font-semibold text-neu-text-main">Retroactivo Logros</p>
+        </button>
+        <button type="submit" name="action" value="clear_cache" class="group neu-flat p-6 rounded-xl text-center transition-all duration-300 hover:shadow-lg hover:-translate-y-1 border-2 border-transparent hover:border-sena-blue"
+                data-confirm-message="Limpiar cache del sistema? Esta accion descartara archivos temporales y forzara recarga de recursos."
+                data-confirm-title="Limpiar cache"
+                data-confirm-accept="Limpiar">
             <div class="w-14 h-14 mx-auto mb-3 rounded-full bg-blue-100 flex items-center justify-center transition-all duration-300 group-hover:bg-sena-blue">
                 <i class="fas fa-sync text-xl text-sena-blue group-hover:text-white"></i>
             </div>
             <p class="font-semibold text-neu-text-main">Limpiar Caché</p>
         </button>
-        <button type="submit" name="action" value="backup_db" class="group neu-flat p-6 rounded-xl text-center transition-all duration-300 hover:shadow-lg hover:-translate-y-1 border-2 border-transparent hover:border-sena-green">
+        <button type="submit" name="action" value="backup_db" class="group neu-flat p-6 rounded-xl text-center transition-all duration-300 hover:shadow-lg hover:-translate-y-1 border-2 border-transparent hover:border-sena-green"
+                data-confirm-message="Generar un backup de la base de datos ahora? Puede tardar algunos segundos."
+                data-confirm-title="Crear backup"
+                data-confirm-accept="Generar">
             <div class="w-14 h-14 mx-auto mb-3 rounded-full bg-green-100 flex items-center justify-center transition-all duration-300 group-hover:bg-sena-green">
                 <i class="fas fa-database text-xl text-sena-green group-hover:text-white"></i>
             </div>
             <p class="font-semibold text-neu-text-main">Backup DB</p>
         </button>
-        <button type="submit" name="action" value="export_data" class="group neu-flat p-6 rounded-xl text-center transition-all duration-300 hover:shadow-lg hover:-translate-y-1 border-2 border-transparent hover:border-sena-violet">
+        <button type="submit" name="action" value="export_data" class="group neu-flat p-6 rounded-xl text-center transition-all duration-300 hover:shadow-lg hover:-translate-y-1 border-2 border-transparent hover:border-sena-violet"
+                data-confirm-message="Exportar los datos del sistema? El archivo generado puede contener informacion sensible."
+                data-confirm-title="Exportar datos"
+                data-confirm-accept="Exportar">
             <div class="w-14 h-14 mx-auto mb-3 rounded-full bg-purple-100 flex items-center justify-center transition-all duration-300 group-hover:bg-sena-violet">
                 <i class="fas fa-file-export text-xl text-sena-violet group-hover:text-white"></i>
             </div>
@@ -326,6 +337,8 @@ $puterPasswordSet = (string) ($settings['puter_password'] ?? '') !== '';
         </a>
     </div>
     </form>
+</div>
+<script src="<?= Router::url('/assets/js/pages/admin-settings.js') ?>"></script>
 </div>
 
 <!-- Nota informativa -->

@@ -8,14 +8,73 @@ use App\Core\Model;
 
 final class Program extends Model
 {
+    public function listAll(): array
+    {
+        return $this->fetchAll(
+            'SELECT p.id, p.instructor_id, p.title, p.codigo_programa, p.status, p.estado_analisis, p.created_at, p.updated_at,
+                    u.name AS instructor_name
+             FROM programs p
+             LEFT JOIN users u ON u.id = p.instructor_id
+             ORDER BY p.created_at DESC'
+        );
+    }
+
     public function listByInstructor(int $instructorId): array
     {
         return $this->fetchAll(
-            'SELECT id, title, codigo_programa, status, estado_analisis, created_at, updated_at
-             FROM programs
-             WHERE instructor_id = :instructor_id
-             ORDER BY created_at DESC',
+            'SELECT p.id, p.instructor_id, p.title, p.codigo_programa, p.status, p.estado_analisis, p.created_at, p.updated_at,
+                    u.name AS instructor_name
+             FROM programs p
+             LEFT JOIN users u ON u.id = p.instructor_id
+             WHERE p.instructor_id = :instructor_id
+             ORDER BY p.created_at DESC',
             ['instructor_id' => $instructorId]
+        );
+    }
+
+    public function findByCodigoPrograma(string $codigoPrograma): ?array
+    {
+        $codigoPrograma = trim($codigoPrograma);
+        if ($codigoPrograma === '') {
+            return null;
+        }
+
+        return $this->fetchOne(
+            'SELECT id, instructor_id, title, codigo_programa, status, estado_analisis, created_at, updated_at
+             FROM programs
+             WHERE codigo_programa = :codigo_programa
+             LIMIT 1',
+            ['codigo_programa' => $codigoPrograma]
+        );
+    }
+
+    public function findByTitle(string $title): ?array
+    {
+        $title = trim($title);
+        if ($title === '') {
+            return null;
+        }
+
+        return $this->fetchOne(
+            'SELECT id, instructor_id, title, codigo_programa, status, estado_analisis, created_at, updated_at
+             FROM programs
+             WHERE LOWER(title) = LOWER(:title)
+             LIMIT 1',
+            ['title' => $title]
+        );
+    }
+
+    public function listCompletedForLearners(): array
+    {
+        return $this->fetchAll(
+            'SELECT p.id, p.title, p.sector, p.status, p.soft_skills_generated,
+                    COUNT(pss.id) AS soft_skills_count
+             FROM programs p
+             LEFT JOIN program_soft_skills pss ON pss.program_id = p.id
+             WHERE p.status = :status
+             GROUP BY p.id, p.title, p.sector, p.status, p.soft_skills_generated
+             ORDER BY p.created_at DESC',
+            ['status' => 'completed']
         );
     }
 
@@ -39,12 +98,38 @@ final class Program extends Model
         return (int) $this->db->lastInsertId();
     }
 
+    public function findById(int $id): ?array
+    {
+        $row = $this->fetchOne(
+            'SELECT p.id, p.instructor_id, p.title, p.codigo_programa, p.competencias_text, p.perfil_egreso_text, p.analysis_json,
+                    p.status, p.estado_analisis, p.resultado_gemini, p.pdf_path, p.pdf_original_name, p.created_at, p.updated_at,
+                    u.name AS instructor_name
+             FROM programs p
+             LEFT JOIN users u ON u.id = p.instructor_id
+             WHERE p.id = :id
+             LIMIT 1',
+            ['id' => $id]
+        );
+
+        if (!$row) {
+            return null;
+        }
+
+        $analysis = json_decode((string) ($row['analysis_json'] ?? ''), true);
+        $row['analysis'] = is_array($analysis) ? $analysis : null;
+
+        return $row;
+    }
+
     public function findByIdForInstructor(int $id, int $instructorId): ?array
     {
         $row = $this->fetchOne(
-            'SELECT id, instructor_id, title, codigo_programa, competencias_text, perfil_egreso_text, analysis_json, status, estado_analisis, resultado_gemini, pdf_path, pdf_original_name, created_at, updated_at
-             FROM programs
-             WHERE id = :id AND instructor_id = :instructor_id
+            'SELECT p.id, p.instructor_id, p.title, p.codigo_programa, p.competencias_text, p.perfil_egreso_text, p.analysis_json,
+                    p.status, p.estado_analisis, p.resultado_gemini, p.pdf_path, p.pdf_original_name, p.created_at, p.updated_at,
+                    u.name AS instructor_name
+             FROM programs p
+             LEFT JOIN users u ON u.id = p.instructor_id
+             WHERE p.id = :id AND p.instructor_id = :instructor_id
              LIMIT 1',
             [
                 'id' => $id,

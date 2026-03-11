@@ -30,6 +30,9 @@ $selectedArea = $selectedArea ?? '';
             </p>
         </div>
         <div class="flex flex-wrap gap-2">
+            <a href="<?= Router::url('/instructor/aprendices') ?>" class="neu-flat px-4 py-2 rounded-full text-sm">
+                <i class="fas fa-user-graduate"></i> Aprendices
+            </a>
             <a href="<?= Router::url('/scenarios') ?>" class="neu-flat px-4 py-2 rounded-full text-sm">
                 <i class="fas fa-briefcase"></i> Escenarios
             </a>

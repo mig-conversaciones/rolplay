@@ -20,9 +20,9 @@ class Database
     {
         if (self::$connection === null) {
             try {
-                $host = $_ENV['DB_HOST'] ?? 'localhost';
+                $host = $_ENV['DB_HOST'] ?? '127.0.0.1';
                 $dbname = $_ENV['DB_DATABASE'] ?? 'rolplay_edu';
-                $username = $_ENV['DB_USERNAME'] ?? 'root';
+                $username = $_ENV['DB_USERNAME'] ?? '';
                 $password = $_ENV['DB_PASSWORD'] ?? '';
                 $port = $_ENV['DB_PORT'] ?? '3306';
 
@@ -35,7 +35,7 @@ class Database
                 ]);
             } catch (PDOException $e) {
                 error_log("Database connection error: " . $e->getMessage());
-                die("Error de conexión a la base de datos. Contacta al administrador.");
+                throw new \RuntimeException("Error de conexión a la base de datos.", 0, $e);
             }
         }
 

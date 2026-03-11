@@ -137,6 +137,7 @@ final class AchievementController extends Controller
      */
     public function checkUnlocks(): void
     {
+        $this->csrfVerify();
         header('Content-Type: application/json');
 
         $user = $this->getAuthUser();
@@ -239,6 +240,7 @@ final class AchievementController extends Controller
      */
     public function store(): void
     {
+        $this->csrfVerify();
         $user = $this->getAuthUser();
         if (!$user || !in_array($user['role'], ['instructor', 'admin'], true)) {
             $this->redirect('/');
@@ -343,6 +345,7 @@ final class AchievementController extends Controller
      */
     public function update(string $id): void
     {
+        $this->csrfVerify();
         $user = $this->getAuthUser();
         if (!$user || !in_array($user['role'], ['instructor', 'admin'], true)) {
             $this->redirect('/');
@@ -429,6 +432,7 @@ final class AchievementController extends Controller
      */
     public function delete(string $id): void
     {
+        $this->csrfVerify();
         $user = $this->getAuthUser();
         if (!$user || !in_array($user['role'], ['instructor', 'admin'], true)) {
             $this->redirect('/');

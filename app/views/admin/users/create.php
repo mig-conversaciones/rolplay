@@ -28,7 +28,13 @@ $old = $old ?? [];
 
 <!-- Formulario -->
 <div class="neu-flat p-8 max-w-3xl mx-auto">
+    <?php if ($errors !== []): ?>
+        <div class="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">
+            Corrige los campos marcados antes de crear el usuario.
+        </div>
+    <?php endif; ?>
     <form method="POST" action="<?= Router::url('/admin/users') ?>" class="space-y-6">
+        <?= \App\Core\Controller::csrfField() ?>
         <!-- Nombre completo -->
         <div>
             <label for="name" class="block text-sm font-semibold text-neu-text-main mb-2">

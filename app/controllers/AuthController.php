@@ -11,6 +11,12 @@ final class AuthController extends Controller
 {
     public function showLogin(): void
     {
+        $user = $this->getAuthUser();
+        if ($user) {
+            $this->redirectToHomeForRole((string) ($user['role'] ?? 'aprendiz'));
+            return;
+        }
+
         $this->view('auth/login', [
             'title' => 'Iniciar sesion',
             'errors' => [],
@@ -20,6 +26,12 @@ final class AuthController extends Controller
 
     public function showRegister(): void
     {
+        $user = $this->getAuthUser();
+        if ($user) {
+            $this->redirectToHomeForRole((string) ($user['role'] ?? 'aprendiz'));
+            return;
+        }
+
         $this->view('auth/register', [
             'title' => 'Crear cuenta',
             'errors' => [],
@@ -29,11 +41,12 @@ final class AuthController extends Controller
 
     public function register(): void
     {
+        $this->csrfVerify();
         $data = [
             'name' => $this->sanitize($_POST['name'] ?? ''),
             'email' => $this->sanitize($_POST['email'] ?? ''),
             'password' => (string) ($_POST['password'] ?? ''),
-            'role' => $this->sanitize($_POST['role'] ?? 'aprendiz'),
+            'role' => 'aprendiz',
             'ficha' => $this->sanitize($_POST['ficha'] ?? ''),
         ];
 
@@ -41,7 +54,6 @@ final class AuthController extends Controller
             'name' => 'required|min:3|max:100',
             'email' => 'required|email|max:150',
             'password' => 'required|min:6|max:255',
-            'role' => 'required',
         ]);
 
         if (!empty($errors)) {
@@ -68,6 +80,7 @@ final class AuthController extends Controller
         $data['password'] = password_hash($data['password'], PASSWORD_BCRYPT);
         $userId = $userModel->create($data);
 
+        session_regenerate_id(true);
         $_SESSION['user'] = [
             'id' => $userId,
             'name' => $data['name'],
@@ -76,11 +89,12 @@ final class AuthController extends Controller
             'ficha' => $data['ficha'],
         ];
 
-        $this->redirect('/');
+        $this->redirect('/scenarios');
     }
 
     public function login(): void
     {
+        $this->csrfVerify();
         $data = [
             'email' => $this->sanitize($_POST['email'] ?? ''),
             'password' => (string) ($_POST['password'] ?? ''),
@@ -113,6 +127,7 @@ final class AuthController extends Controller
             return;
         }
 
+        session_regenerate_id(true);
         $_SESSION['user'] = [
             'id' => (int) $user['id'],
             'name' => (string) $user['name'],
@@ -122,21 +137,29 @@ final class AuthController extends Controller
         ];
 
         // Redirigir según el rol del usuario
-        $role = (string) $user['role'];
-        if ($role === 'admin') {
-            $this->redirect('/admin');
-        } elseif ($role === 'instructor') {
-            $this->redirect('/instructor');
-        } else {
-            // aprendiz u otros roles
-            $this->redirect('/scenarios');
-        }
+        $this->redirectToHomeForRole((string) $user['role']);
     }
 
     public function logout(): void
     {
+        $this->csrfVerify();
         unset($_SESSION['user']);
         session_regenerate_id(true);
         $this->redirect('/login');
+    }
+
+    private function redirectToHomeForRole(string $role): void
+    {
+        if ($role === 'admin') {
+            $this->redirect('/admin');
+            return;
+        }
+
+        if ($role === 'instructor') {
+            $this->redirect('/instructor');
+            return;
+        }
+
+        $this->redirect('/scenarios');
     }
 }

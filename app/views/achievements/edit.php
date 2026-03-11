@@ -73,6 +73,7 @@ $old = $old ?? [];
     </div>
 
     <form method="POST" action="<?= Router::url('/achievements/' . $achievement['id']) ?>" class="space-y-6">
+        <?= \App\Core\Controller::csrfField() ?>
         <div class="grid md:grid-cols-2 gap-6">
             <!-- Título -->
             <div class="md:col-span-2">

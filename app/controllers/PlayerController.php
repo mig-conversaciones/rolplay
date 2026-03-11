@@ -9,11 +9,13 @@ use App\Models\Decision;
 use App\Models\GameSession;
 use App\Models\Scenario;
 use App\Models\Achievement;
+use App\Models\UserStats;
 
 final class PlayerController extends Controller
 {
     public function startSession(string $scenarioId): void
     {
+        $this->csrfVerify();
         $user = $this->getAuthUser();
         if (!$user) {
             $this->jsonError('No autenticado', 401);
@@ -44,6 +46,7 @@ final class PlayerController extends Controller
 
     public function recordDecision(): void
     {
+        $this->csrfVerify();
         $user = $this->getAuthUser();
         if (!$user) {
             $this->jsonError('No autenticado', 401);
@@ -63,24 +66,29 @@ final class PlayerController extends Controller
 
         $totalSteps = (int) ($_POST['total_steps'] ?? 0);
         $decisionsCount = (int) ($_POST['decisions_count'] ?? 0);
+        $isFinal = !empty($_POST['is_final']);
 
-        if ($sessionId <= 0 || $optionChosen < 0) {
+        if ($sessionId <= 0 || ($optionChosen < 0 && !$isFinal)) {
             $this->jsonError('Datos insuficientes', 422);
             return;
         }
 
-        $decisionModel = new Decision();
-        $decisionModel->create($sessionId, $stepNumber, $optionChosen, $scoresImpact, $feedbackType);
-
         $sessionModel = new GameSession();
         $currentScores = $sessionModel->getScores($sessionId);
 
-        foreach ($scoresImpact as $key => $value) {
-            $currentScores[$key] = (int) ($currentScores[$key] ?? 0) + (int) $value;
+        if ($optionChosen >= 0) {
+            $decisionModel = new Decision();
+            $decisionModel->createLegacy($sessionId, $stepNumber, $optionChosen, $scoresImpact, $feedbackType);
+
+            foreach ($scoresImpact as $key => $value) {
+                $currentScores[$key] = (int) ($currentScores[$key] ?? 0) + (int) $value;
+            }
         }
 
         $completionPercentage = 0.0;
-        if ($totalSteps > 0) {
+        if ($isFinal) {
+            $completionPercentage = 100.0;
+        } elseif ($totalSteps > 0) {
             $completionPercentage = min(100.0, ($decisionsCount / $totalSteps) * 100.0);
         }
 
@@ -89,8 +97,10 @@ final class PlayerController extends Controller
         // Verificar y desbloquear logros cuando se completa la sesión
         $unlockedAchievements = [];
         if ($completionPercentage >= 100.0) {
+            $statsModel = new UserStats();
+            $statsModel->recalculateForUser((int) $user['id']);
             $achievementModel = new Achievement();
-            $unlockedAchievements = $achievementModel->checkAndUnlockAchievements((int)$user['id']);
+            $unlockedAchievements = $achievementModel->checkAndUnlockAchievements((int) $user['id']);
         }
 
         $this->jsonSuccess('Decision registrada', [

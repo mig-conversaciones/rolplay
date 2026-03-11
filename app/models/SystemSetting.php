@@ -97,4 +97,16 @@ final class SystemSetting
             self::set((string) $key, $value);
         }
     }
+
+    public static function delete(string $key): void
+    {
+        try {
+            $db = Database::getConnection();
+            $stmt = $db->prepare('DELETE FROM ' . self::TABLE . ' WHERE setting_key = :key');
+            $stmt->execute(['key' => $key]);
+            unset(self::$cache[$key]);
+        } catch (PDOException $e) {
+            return;
+        }
+    }
 }

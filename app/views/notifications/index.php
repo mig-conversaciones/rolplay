@@ -21,6 +21,7 @@ $typeIcons = [
                 <i class="fas fa-layer-group mr-1"></i> Ver todas
             </a>
             <form method="post" action="<?= \App\Core\Router::url('/notifications/read-all') ?>" class="m-0">
+                <?= \App\Core\Controller::csrfField() ?>
                 <button type="submit" class="neu-flat px-4 py-2 rounded-full text-sm">
                     <i class="fas fa-check-double mr-1"></i> Marcar todas como leídas
                 </button>
@@ -62,6 +63,7 @@ $typeIcons = [
                             <?php endif; ?>
                             <?php if (!$isRead): ?>
                                 <form method="post" action="<?= \App\Core\Router::url('/notifications/' . (int) ($notification['id'] ?? 0) . '/read') ?>" class="m-0">
+                                    <?= \App\Core\Controller::csrfField() ?>
                                     <button type="submit" class="neu-btn-primary px-3 py-1 rounded-full text-xs">
                                         Marcar leída
                                     </button>

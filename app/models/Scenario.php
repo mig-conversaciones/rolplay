@@ -8,6 +8,56 @@ use App\Core\Model;
 
 final class Scenario extends Model
 {
+    public static function normalizeStepsPayload(mixed $rawSteps): array
+    {
+        if (!is_array($rawSteps)) {
+            return [];
+        }
+
+        $steps = $rawSteps;
+        if (isset($rawSteps['steps']) && is_array($rawSteps['steps'])) {
+            $steps = $rawSteps['steps'];
+        }
+
+        $normalized = [];
+        foreach ($steps as $index => $step) {
+            if (!is_array($step)) {
+                continue;
+            }
+
+            $options = [];
+            foreach (($step['options'] ?? []) as $optionIndex => $option) {
+                if (!is_array($option)) {
+                    continue;
+                }
+
+                $scores = $option['scores'] ?? $option['impact'] ?? [];
+                if (!is_array($scores)) {
+                    $scores = [];
+                }
+
+                $options[] = [
+                    'id' => isset($option['id']) ? (int) $option['id'] : ($optionIndex + 1),
+                    'text' => (string) ($option['text'] ?? ''),
+                    'scores' => $scores,
+                    'feedback' => isset($option['feedback']) ? (string) $option['feedback'] : 'neutral',
+                    'feedbackText' => (string) ($option['feedbackText'] ?? $option['feedback_text'] ?? ''),
+                ];
+            }
+
+            $normalized[] = [
+                'id' => isset($step['id']) ? (int) $step['id'] : ($index + 1),
+                'text' => (string) ($step['text'] ?? $step['situation'] ?? $step['context'] ?? ''),
+                'situation' => (string) ($step['situation'] ?? $step['text'] ?? $step['context'] ?? ''),
+                'context' => (string) ($step['context'] ?? $step['text'] ?? $step['situation'] ?? ''),
+                'feedbackText' => (string) ($step['feedbackText'] ?? $step['feedback_text'] ?? ''),
+                'options' => $options,
+            ];
+        }
+
+        return $normalized;
+    }
+
     public function allActive(): array
     {
         return $this->fetchAll(
@@ -31,7 +81,7 @@ final class Scenario extends Model
     public function findActiveById(int $id): ?array
     {
         $scenario = $this->fetchOne(
-            'SELECT id, title, description, area, difficulty, steps_json, estimated_duration, is_ai_generated
+            'SELECT id, program_id, title, description, area, difficulty, steps_json, estimated_duration, is_ai_generated
              FROM scenarios
              WHERE id = :id AND is_active = 1
              LIMIT 1',
@@ -43,11 +93,7 @@ final class Scenario extends Model
         }
 
         $steps = json_decode((string) $scenario['steps_json'], true);
-        if (!is_array($steps)) {
-            $steps = [];
-        }
-
-        $scenario['steps'] = $steps;
+        $scenario['steps'] = self::normalizeStepsPayload($steps);
         unset($scenario['steps_json']);
 
         return $scenario;
@@ -56,7 +102,7 @@ final class Scenario extends Model
     public function findById(int $id): ?array
     {
         $scenario = $this->fetchOne(
-            'SELECT id, title, description, area, difficulty, steps_json, estimated_duration, is_ai_generated, is_active
+            'SELECT id, program_id, title, description, area, difficulty, steps_json, estimated_duration, is_ai_generated, is_active
              FROM scenarios
              WHERE id = :id
              LIMIT 1',
@@ -70,10 +116,7 @@ final class Scenario extends Model
         // Decodificar steps_json si existe
         if (isset($scenario['steps_json'])) {
             $steps = json_decode((string) $scenario['steps_json'], true);
-            if (!is_array($steps)) {
-                $steps = [];
-            }
-            $scenario['steps'] = $steps;
+            $scenario['steps'] = self::normalizeStepsPayload($steps);
             unset($scenario['steps_json']);
         }
 
@@ -190,5 +233,10 @@ final class Scenario extends Model
     public function deleteByProgramId(int $programId): void
     {
         $this->query('DELETE FROM scenarios WHERE program_id = :program_id', ['program_id' => $programId]);
+    }
+
+    public function deleteById(int $scenarioId): void
+    {
+        $this->query('DELETE FROM scenarios WHERE id = :id', ['id' => $scenarioId]);
     }
 }

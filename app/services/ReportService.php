@@ -285,9 +285,9 @@ final class ReportService
      */
     private function getSaveDirectory(): string
     {
-        $dir = dirname(__DIR__, 2) . '/public/reports';
+        $dir = dirname(__DIR__, 2) . '/storage/reports';
         if (!is_dir($dir)) {
-            mkdir($dir, 0777, true);
+            mkdir($dir, 0775, true);
         }
         return $dir;
     }

@@ -7,104 +7,44 @@ namespace App\Controllers;
 use App\Core\Controller;
 use App\Models\Decision;
 use App\Models\GameSession;
-use App\Models\Program;
-use App\Models\ProgramSoftSkill;
-use App\Services\DynamicScenarioService;
+use App\Services\DynamicSessionFlowService;
 
 final class SessionController extends Controller
 {
-    /**
-     * Inicia una sesión dinámica de 3 etapas para un programa
-     */
+    private DynamicSessionFlowService $flow;
+
+    public function __construct()
+    {
+        $this->flow = new DynamicSessionFlowService();
+    }
+
     public function startDynamic(string $programId): void
     {
-        $user = $this->getAuthUser();
-        if (!$user) {
-            $this->redirect('/login');
+        $this->csrfVerify();
+        $user = $this->requireAuth();
+        if ($user === null) {
             return;
         }
 
         $programIdInt = (int) $programId;
         if ($programIdInt <= 0) {
-            $_SESSION['flash'] = [
-                'type' => 'error',
-                'message' => 'ID de programa inválido',
-            ];
-            $this->redirect('/learner/routes');
-            return;
-        }
-
-        // Verificar que el programa existe y tiene soft skills
-        $programModel = new Program();
-        $program = $programModel->findById($programIdInt);
-
-        if (!$program) {
-            $_SESSION['flash'] = [
-                'type' => 'error',
-                'message' => 'Programa no encontrado',
-            ];
-            $this->redirect('/learner/routes');
-            return;
-        }
-
-        // Obtener soft skills del programa
-        $softSkillModel = new ProgramSoftSkill();
-        $softSkills = $softSkillModel->getByProgramId($programIdInt);
-
-        if (empty($softSkills) || count($softSkills) < 5) {
-            $_SESSION['flash'] = [
-                'type' => 'error',
-                'message' => 'Este programa aún no tiene soft skills identificadas. Contacta al instructor.',
-            ];
-            $this->redirect('/learner/routes');
+            $this->redirectWithFlash('/routes', 'error', 'ID de programa invalido');
             return;
         }
 
         try {
-            // Generar etapa 1
-            $dynamicService = new DynamicScenarioService();
-            $stage1 = $dynamicService->generateStage1($program, $softSkills);
-
-            // Crear sesión en BD
-            $sessionModel = new GameSession();
-            $sessionId = $sessionModel->create([
-                'user_id' => (int) $user['id'],
-                'scenario_id' => null, // Sesión dinámica sin escenario fijo
-                'program_id' => $programIdInt,
-                'is_dynamic' => true,
-                'current_stage' => 1,
-                'stage1_json' => json_encode($stage1),
-                'stage2_json' => null,
-                'stage3_json' => null,
-                'status' => 'in_progress',
-                'scores_json' => json_encode([]), // Inicializar scores vacíos
-            ]);
-
-            $_SESSION['flash'] = [
-                'type' => 'success',
-                'message' => 'Escenario dinámico generado. ¡Comienza tu simulación!',
-            ];
-
-            $this->redirect('/sessions/' . $sessionId . '/play');
-
+            $sessionId = $this->flow->startSession((int) $user['id'], $programIdInt);
+            $this->redirectWithFlash('/sessions/' . $sessionId . '/play', 'success', 'Escenario dinamico generado. Comienza tu simulacion.');
         } catch (\Throwable $e) {
-            error_log("Error iniciando sesión dinámica: " . $e->getMessage());
-            $_SESSION['flash'] = [
-                'type' => 'error',
-                'message' => 'No se pudo generar el escenario: ' . $e->getMessage(),
-            ];
-            $this->redirect('/learner/routes');
+            error_log('Error iniciando sesion dinamica: ' . $e->getMessage());
+            $this->redirectWithFlash('/routes', 'error', $e->getMessage());
         }
     }
 
-    /**
-     * Muestra la etapa actual de la sesión dinámica
-     */
     public function play(string $id): void
     {
-        $user = $this->getAuthUser();
-        if (!$user) {
-            $this->redirect('/login');
+        $user = $this->requireAuth();
+        if ($user === null) {
             return;
         }
 
@@ -114,301 +54,94 @@ final class SessionController extends Controller
             return;
         }
 
-        $sessionModel = new GameSession();
-        $session = $sessionModel->findByIdForUser($sessionId, (int) $user['id']);
-
-        if (!$session) {
-            http_response_code(404);
-            $this->view('errors/404', [
-                'title' => 'Sesión no encontrada',
-            ]);
+        $data = $this->flow->loadPlayData((int) $user['id'], $sessionId);
+        if ($data === null) {
+            $this->abortNotFound('Sesion no encontrada');
             return;
         }
 
-        // Verificar que es sesión dinámica
-        if (!($session['is_dynamic'] ?? false)) {
-            $_SESSION['flash'] = [
-                'type' => 'error',
-                'message' => 'Esta no es una sesión dinámica',
-            ];
-            $this->redirect('/sessions/' . $sessionId);
-            return;
-        }
-
-        // Si ya está completada, redirigir a resultados
-        if ($session['status'] === 'completed') {
+        if (($data['session']['status'] ?? '') === 'completed') {
             $this->redirect('/sessions/' . $sessionId . '/results');
             return;
         }
 
-        // Obtener contenido de la etapa actual
-        $currentStage = (int) ($session['current_stage'] ?? 1);
-        $stageContent = null;
-
-        switch ($currentStage) {
-            case 1:
-                $stageContent = json_decode((string) $session['stage1_json'], true);
-                break;
-            case 2:
-                $stageContent = json_decode((string) $session['stage2_json'], true);
-                break;
-            case 3:
-                $stageContent = json_decode((string) $session['stage3_json'], true);
-                break;
-            default:
-                $_SESSION['flash'] = [
-                    'type' => 'error',
-                    'message' => 'Etapa inválida',
-                ];
-                $this->redirect('/profile');
-                return;
-        }
-
-        if (!$stageContent) {
-            $_SESSION['flash'] = [
-                'type' => 'error',
-                'message' => 'Error cargando el contenido de la etapa',
-            ];
-            $this->redirect('/profile');
-            return;
-        }
-
-        // Obtener decisiones previas
-        $decisionModel = new Decision();
-        $previousDecisions = $decisionModel->listBySession($sessionId);
-
         $this->view('sessions/play_dynamic', [
-            'title' => 'Escenario Dinámico - Etapa ' . $currentStage,
+            'title' => 'Escenario Dinamico - Etapa ' . $data['currentStage'],
             'user' => $user,
-            'session' => $session,
-            'currentStage' => $currentStage,
-            'stageContent' => $stageContent,
-            'previousDecisions' => $previousDecisions,
+            'session' => $data['session'],
+            'currentStage' => $data['currentStage'],
+            'stageContent' => $data['stageContent'],
+            'previousDecisions' => $data['previousDecisions'],
+            'program' => $data['program'],
+            'softSkills' => $data['softSkills'],
         ]);
     }
 
-    /**
-     * Procesa la decisión y genera la siguiente etapa (API JSON)
-     */
     public function submitDecision(string $id): void
     {
-        header('Content-Type: application/json');
+        $this->csrfVerify();
 
         $user = $this->getAuthUser();
-        if (!$user) {
-            http_response_code(401);
-            echo json_encode(['success' => false, 'message' => 'No autenticado']);
-            return;
+        if ($user === null) {
+            $this->json(['success' => false, 'message' => 'No autenticado'], 401);
         }
 
-        $sessionId = (int) $id;
         $chosenOption = (int) ($_POST['option'] ?? -1);
-
         if ($chosenOption < 0 || $chosenOption > 2) {
-            http_response_code(400);
-            echo json_encode(['success' => false, 'message' => 'Opción inválida']);
-            return;
+            $this->json(['success' => false, 'message' => 'Opcion invalida'], 400);
         }
 
-        $sessionModel = new GameSession();
-        $session = $sessionModel->findByIdForUser($sessionId, (int) $user['id']);
-
-        if (!$session || !($session['is_dynamic'] ?? false)) {
-            http_response_code(404);
-            echo json_encode(['success' => false, 'message' => 'Sesión no encontrada']);
-            return;
-        }
+        $generatedPayload = $this->decodeGeneratedStagePayload((string) ($_POST['generated_stage_json'] ?? ''));
 
         try {
-            $currentStage = (int) ($session['current_stage'] ?? 1);
-
-            // Obtener contenido de la etapa actual
-            $stageContent = json_decode((string) $session["stage{$currentStage}_json"], true);
-            $chosenOptionData = $stageContent['options'][$chosenOption] ?? null;
-
-            if (!$chosenOptionData) {
-                throw new \RuntimeException('Opción no encontrada en el contenido');
-            }
-
-            // Extraer scores
-            $scores = $chosenOptionData['scores'] ?? [];
-
-            // Guardar decisión
-            $decisionModel = new Decision();
-            $decisionModel->create([
-                'session_id' => $sessionId,
-                'stage' => $currentStage,
-                'step_number' => $currentStage,
-                'option_chosen' => $chosenOption,
-                'scores_impact' => json_encode($scores),
-                'feedback_type' => 'neutral',
-            ]);
-
-            // Actualizar scores acumulados en la sesión
-            $currentScores = json_decode((string) $session['scores_json'], true) ?? [];
-            foreach ($scores as $skillName => $points) {
-                $currentScores[$skillName] = ($currentScores[$skillName] ?? 0) + $points;
-            }
-            $sessionModel->updateScores($sessionId, $currentScores);
-
-            // Generar siguiente etapa si no es la última
-            if ($currentStage < 3) {
-                $programModel = new Program();
-                $program = $programModel->findById((int) $session['program_id']);
-
-                $softSkillModel = new ProgramSoftSkill();
-                $softSkills = $softSkillModel->getByProgramId((int) $session['program_id']);
-
-                $dynamicService = new DynamicScenarioService();
-
-                if ($currentStage === 1) {
-                    // Generar etapa 2
-                    $stage1Content = json_decode((string) $session['stage1_json'], true);
-                    $stage2 = $dynamicService->generateStage2(
-                        $stage1Content,
-                        $chosenOption,
-                        $softSkills,
-                        $program
-                    );
-                    $sessionModel->saveStage($sessionId, 2, $stage2);
-                    $sessionModel->updateStage($sessionId, 2);
-
-                    echo json_encode([
-                        'success' => true,
-                        'next_stage' => 2,
-                        'message' => 'Avanzando a Etapa 2...',
-                    ]);
-
-                } elseif ($currentStage === 2) {
-                    // Generar etapa 3
-                    $stage1Content = json_decode((string) $session['stage1_json'], true);
-                    $stage2Content = json_decode((string) $session['stage2_json'], true);
-
-                    $decisionStage1 = $decisionModel->getChoiceByStage($sessionId, 1);
-
-                    $stage3 = $dynamicService->generateStage3(
-                        $stage1Content,
-                        $stage2Content,
-                        $decisionStage1,
-                        $chosenOption,
-                        $softSkills,
-                        $currentScores,
-                        $program
-                    );
-                    $sessionModel->saveStage($sessionId, 3, $stage3);
-                    $sessionModel->updateStage($sessionId, 3);
-
-                    echo json_encode([
-                        'success' => true,
-                        'next_stage' => 3,
-                        'message' => 'Avanzando a Etapa Final...',
-                    ]);
-                }
-
-            } else {
-                // Sesión completada
-                $sessionModel->complete($sessionId);
-
-                // Verificar y desbloquear logros
-                $achievementModel = new \App\Models\Achievement();
-                $newUnlocks = $achievementModel->checkAndUnlockAchievements((int) $user['id']);
-
-                echo json_encode([
-                    'success' => true,
-                    'completed' => true,
-                    'message' => 'Escenario completado',
-                    'achievements_unlocked' => count($newUnlocks),
-                    'new_achievements' => $newUnlocks,
-                ]);
-            }
-
+            $this->json(
+                $this->flow->submitDecision((int) $user['id'], (int) $id, $chosenOption, $generatedPayload)
+            );
+        } catch (\RuntimeException $e) {
+            $this->json(['success' => false, 'message' => $e->getMessage()], 404);
         } catch (\Throwable $e) {
-            error_log("Error procesando decisión: " . $e->getMessage());
-            http_response_code(500);
-            echo json_encode([
-                'success' => false,
-                'message' => 'Error procesando decisión: ' . $e->getMessage(),
-            ]);
+            error_log('Error procesando decision: ' . $e->getMessage());
+            $this->json(['success' => false, 'message' => 'Error procesando decision: ' . $e->getMessage()], 500);
         }
     }
 
-    /**
-     * Muestra los resultados finales de la sesión dinámica
-     */
     public function results(string $id): void
     {
-        $user = $this->getAuthUser();
-        if (!$user) {
-            $this->redirect('/login');
+        $user = $this->requireAuth();
+        if ($user === null) {
             return;
         }
 
         $sessionId = (int) $id;
-        $sessionModel = new GameSession();
-        $session = $sessionModel->findByIdForUser($sessionId, (int) $user['id']);
+        $data = $this->flow->loadResultsData((int) $user['id'], $sessionId);
+        if ($data === null) {
+            $sessionModel = new GameSession();
+            $session = $sessionModel->findByIdForUser($sessionId, (int) $user['id']);
+            if ($session && ($session['status'] ?? '') !== 'completed') {
+                $this->redirectWithFlash('/sessions/' . $sessionId . '/play', 'warning', 'Esta sesion aun no esta completada');
+                return;
+            }
 
-        if (!$session) {
-            http_response_code(404);
-            $this->view('errors/404', ['title' => 'Sesión no encontrada']);
+            $this->abortNotFound('Sesion no encontrada');
             return;
         }
-
-        if ($session['status'] !== 'completed') {
-            $_SESSION['flash'] = [
-                'type' => 'warning',
-                'message' => 'Esta sesión aún no está completada',
-            ];
-            $this->redirect('/sessions/' . $sessionId . '/play');
-            return;
-        }
-
-        // Obtener decisiones
-        $decisionModel = new Decision();
-        $decisions = $decisionModel->listBySession($sessionId);
-
-        // Obtener soft skills del programa
-        $softSkillModel = new ProgramSoftSkill();
-        $softSkills = $softSkillModel->getByProgramId((int) $session['program_id']);
-
-        // Obtener feedback de etapa 3
-        $stage3Content = json_decode((string) $session['stage3_json'], true);
-        $overallFeedback = $stage3Content['overall_feedback'] ?? '';
-
-        // Calcular scores finales
-        $finalScores = json_decode((string) $session['scores_json'], true) ?? [];
-
-        // Obtener logros del usuario para mostrar recientes
-        $achievementModel = new \App\Models\Achievement();
-        $recentAchievements = [];
-
-        // Obtener logros desbloqueados en los últimos 5 minutos
-        $query = "
-            SELECT a.*, ua.unlocked_at
-            FROM achievements a
-            INNER JOIN user_achievements ua ON a.id = ua.achievement_id
-            WHERE ua.user_id = :user_id
-              AND ua.unlocked_at >= DATE_SUB(NOW(), INTERVAL 5 MINUTE)
-            ORDER BY ua.unlocked_at DESC
-        ";
-        $recentAchievements = $achievementModel->query($query, ['user_id' => (int)$user['id']]);
 
         $this->view('sessions/results_dynamic', [
             'title' => 'Resultados del Escenario',
             'user' => $user,
-            'session' => $session,
-            'decisions' => $decisions,
-            'softSkills' => $softSkills,
-            'finalScores' => $finalScores,
-            'overallFeedback' => $overallFeedback,
-            'recentAchievements' => $recentAchievements,
+            'session' => $data['session'],
+            'decisions' => $data['decisions'],
+            'softSkills' => $data['softSkills'],
+            'finalScores' => $data['finalScores'],
+            'overallFeedback' => $data['overallFeedback'],
+            'recentAchievements' => $data['recentAchievements'],
         ]);
     }
 
     public function show(string $id): void
     {
-        $user = $this->getAuthUser();
-        if (!$user) {
-            $this->redirect('/login');
+        $user = $this->requireAuth();
+        if ($user === null) {
             return;
         }
 
@@ -420,12 +153,8 @@ final class SessionController extends Controller
 
         $sessionModel = new GameSession();
         $session = $sessionModel->findByIdForUser($sessionId, (int) $user['id']);
-
         if (!$session) {
-            http_response_code(404);
-            $this->view('errors/404', [
-                'title' => 'Sesion no encontrada',
-            ]);
+            $this->abortNotFound('Sesion no encontrada');
             return;
         }
 
@@ -438,5 +167,55 @@ final class SessionController extends Controller
             'session' => $session,
             'decisions' => $decisions,
         ]);
+    }
+
+    public function delete(string $id): void
+    {
+        $this->csrfVerify();
+        $user = $this->requireAuth();
+        if ($user === null) {
+            return;
+        }
+
+        $sessionId = (int) $id;
+        if ($sessionId <= 0) {
+            $_SESSION['error'] = 'ID de sesion invalido.';
+            $this->redirect('/profile');
+            return;
+        }
+
+        $sessionModel = new GameSession();
+        $session = $sessionModel->findByIdForUser($sessionId, (int) $user['id']);
+        if (!$session) {
+            $_SESSION['error'] = 'Sesion no encontrada o no tienes permiso para eliminarla.';
+            $this->redirect('/profile');
+            return;
+        }
+
+        try {
+            $sessionModel->deleteSession($sessionId);
+            $_SESSION['success'] = 'Sesion eliminada correctamente del historial.';
+        } catch (\Throwable $e) {
+            error_log('Error eliminando sesion: ' . $e->getMessage());
+            $_SESSION['error'] = 'No se pudo eliminar la sesion. Intenta mas tarde.';
+        }
+
+        $redirect = $_GET['redirect'] ?? '';
+        if ($redirect === 'history' && isset($session['scenario_id'])) {
+            $this->redirect('/profile/scenarios/' . $session['scenario_id'] . '/history');
+            return;
+        }
+
+        $this->redirect('/profile');
+    }
+
+    private function decodeGeneratedStagePayload(string $payload): ?array
+    {
+        if (trim($payload) === '') {
+            return null;
+        }
+
+        $decoded = json_decode($payload, true);
+        return is_array($decoded) ? $decoded : null;
     }
 }

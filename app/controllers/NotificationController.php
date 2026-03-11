@@ -32,6 +32,7 @@ final class NotificationController extends Controller
 
     public function markRead(string $id): void
     {
+        $this->csrfVerify();
         $user = $this->getAuthUser();
         if (!$user) {
             $this->redirect('/login');
@@ -52,6 +53,7 @@ final class NotificationController extends Controller
 
     public function markAllRead(): void
     {
+        $this->csrfVerify();
         $user = $this->getAuthUser();
         if (!$user) {
             $this->redirect('/login');

@@ -7,6 +7,7 @@ use App\Models\SystemSetting;
 
 $errors = $errors ?? [];
 $old = $old ?? [];
+$duplicateWarning = $duplicateWarning ?? null;
 $puterEnabled = (SystemSetting::get('puter_enabled', '1') ?? '1') === '1';
 $puterAutoLogin = (SystemSetting::get('puter_auto_login', '0') ?? '0') === '1';
 $puterLoginHint = (string) (SystemSetting::get('puter_login_hint', '') ?? '');
@@ -50,7 +51,31 @@ $puterHasHint = $puterLoginHint !== '';
         </div>
     <?php endif; ?>
 
+    <?php if (is_array($duplicateWarning) && !empty($duplicateWarning['program'])): ?>
+        <div class="bg-amber-50 border border-amber-200 text-amber-900 px-4 py-4 rounded-lg mb-6">
+            <div class="font-semibold mb-2"><?= htmlspecialchars((string) ($duplicateWarning['message'] ?? 'Programa potencialmente duplicado.')) ?></div>
+            <div class="text-sm mb-3">
+                Programa encontrado:
+                <strong><?= htmlspecialchars((string) ($duplicateWarning['program']['title'] ?? 'Programa')) ?></strong>
+                <?php if (!empty($duplicateWarning['program']['codigo_programa'])): ?>
+                    <span class="ml-2">Codigo: <?= htmlspecialchars((string) $duplicateWarning['program']['codigo_programa']) ?></span>
+                <?php endif; ?>
+            </div>
+            <div class="flex flex-wrap gap-3">
+                <a href="<?= Router::url('/instructor/programs/' . (int) ($duplicateWarning['program']['id'] ?? 0)) ?>" class="neu-flat px-4 py-2 rounded-full text-sm">
+                    <i class="fas fa-eye mr-1"></i> Ver programa existente
+                </a>
+                <?php if (($duplicateWarning['type'] ?? '') === 'title'): ?>
+                    <p class="text-sm text-amber-800 self-center">
+                        Si realmente necesitas duplicarlo, marca la confirmacion y vuelve a guardar.
+                    </p>
+                <?php endif; ?>
+            </div>
+        </div>
+    <?php endif; ?>
+
     <form method="post" action="<?= Router::url('/instructor/programs') ?>" class="space-y-6" enctype="multipart/form-data">
+        <?= \App\Core\Controller::csrfField() ?>
         <!-- PDF fuente -->
         <div>
             <label for="program_pdf" class="block text-sm font-semibold text-neu-text-main mb-2">
@@ -144,6 +169,16 @@ $puterHasHint = $puterLoginHint !== '';
 
         <input type="hidden" id="analysis_json" name="analysis_json" value="<?= htmlspecialchars((string) ($old['analysis_json'] ?? '')) ?>">
         <input type="hidden" id="analysis_source" name="analysis_source" value="<?= htmlspecialchars((string) ($old['analysis_source'] ?? '')) ?>">
+        <input type="hidden" name="confirm_duplicate_title" value="<?= htmlspecialchars((string) ($old['confirm_duplicate_title'] ?? '0')) ?>">
+
+        <?php if (is_array($duplicateWarning) && ($duplicateWarning['type'] ?? '') === 'title'): ?>
+            <div class="neu-flat p-4 rounded-xl bg-amber-50 border border-amber-200">
+                <label class="flex items-start gap-3 text-sm text-amber-900">
+                    <input type="checkbox" id="confirm-duplicate-title-checkbox" class="mt-1 h-4 w-4">
+                    <span>Confirmo que deseo crear un programa duplicado por titulo, aun cuando ya existe uno similar en el catalogo.</span>
+                </label>
+            </div>
+        <?php endif; ?>
 
         <!-- Info adicional -->
         <div class="neu-flat p-4 rounded-xl bg-blue-50 border border-blue-200">
@@ -563,6 +598,14 @@ ${pdfText}`;
 
     if (analyzeBtn) {
         analyzeBtn.addEventListener('click', analyzePdfWithPuter);
+    }
+
+    const confirmDuplicateInput = document.querySelector('input[name=\"confirm_duplicate_title\"]');
+    const confirmDuplicateCheckbox = document.getElementById('confirm-duplicate-title-checkbox');
+    if (confirmDuplicateInput && confirmDuplicateCheckbox) {
+        confirmDuplicateCheckbox.addEventListener('change', () => {
+            confirmDuplicateInput.value = confirmDuplicateCheckbox.checked ? '1' : '0';
+        });
     }
 
     if (puterLoginBtn) {

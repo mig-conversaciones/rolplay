@@ -16,18 +16,21 @@ $stats = $stats ?? [
     'dynamic_sessions' => 0,
     'avg_score' => 0,
 ];
+
+$hasActivity = ((int) ($stats['total_users'] ?? 0)) > 0
+    || ((int) ($stats['total_scenarios'] ?? 0)) > 0
+    || ((int) ($stats['total_sessions'] ?? 0)) > 0;
 ?>
 
-<!-- Header del dashboard -->
 <div class="mb-8">
     <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
             <h1 class="text-3xl md:text-4xl font-bold text-neu-text-main mb-2">
                 <i class="fas fa-shield-alt text-sena-violet mr-2"></i>
-                Panel de Administración
+                Panel de Administracion
             </h1>
             <p class="text-neu-text-light">
-                Gestiona usuarios, escenarios y configuración del sistema.
+                Gestiona usuarios, escenarios y configuracion del sistema.
             </p>
         </div>
         <a href="<?= Router::homeUrl() ?>" class="neu-flat px-6 py-2 rounded-full inline-flex items-center gap-2 hover:shadow-lg transition-all duration-200">
@@ -36,9 +39,27 @@ $stats = $stats ?? [
     </div>
 </div>
 
-<!-- KPIs principales -->
+<?php if (!$hasActivity): ?>
+    <div class="neu-flat p-6 mb-8 border border-dashed border-neu-shadow-dark">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div class="flex items-start gap-4">
+                <div class="w-14 h-14 rounded-full bg-sena-blue/10 text-sena-blue flex items-center justify-center shrink-0">
+                    <i class="fas fa-compass text-2xl"></i>
+                </div>
+                <div>
+                    <h2 class="text-xl font-bold text-neu-text-main mb-1">Todavia no hay actividad administrativa</h2>
+                    <p class="text-neu-text-light">Crea usuarios, escenarios o ajusta la configuracion para empezar a poblar este tablero.</p>
+                </div>
+            </div>
+            <a href="<?= Router::url('/admin/users/create') ?>" class="neu-btn-primary px-5 py-3 rounded-full inline-flex items-center justify-center gap-2 whitespace-nowrap">
+                <i class="fas fa-user-plus"></i>
+                Crear primer usuario
+            </a>
+        </div>
+    </div>
+<?php endif; ?>
+
 <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-    <!-- Usuarios totales -->
     <div class="neu-flat p-6 transition-all duration-300 hover:shadow-lg">
         <div class="flex items-center justify-between">
             <div>
@@ -53,7 +74,6 @@ $stats = $stats ?? [
         </div>
     </div>
 
-    <!-- Escenarios activos -->
     <div class="neu-flat p-6 transition-all duration-300 hover:shadow-lg">
         <div class="flex items-center justify-between">
             <div>
@@ -68,7 +88,6 @@ $stats = $stats ?? [
         </div>
     </div>
 
-    <!-- Sesiones completadas -->
     <div class="neu-flat p-6 transition-all duration-300 hover:shadow-lg">
         <div class="flex items-center justify-between">
             <div>
@@ -83,7 +102,6 @@ $stats = $stats ?? [
         </div>
     </div>
 
-    <!-- Logros configurados -->
     <div class="neu-flat p-6 transition-all duration-300 hover:shadow-lg">
         <div class="flex items-center justify-between">
             <div>
@@ -99,7 +117,6 @@ $stats = $stats ?? [
     </div>
 </div>
 
-<!-- Distribución por rol y Actividad -->
 <div class="grid md:grid-cols-2 gap-6 mb-8">
     <div class="neu-flat p-6">
         <h3 class="text-xl font-bold text-neu-text-main mb-4">
@@ -129,12 +146,15 @@ $stats = $stats ?? [
                 endforeach;
             else:
             ?>
-                <p class="text-neu-text-light text-sm text-center py-4">No hay datos disponibles</p>
+                <div class="rounded-xl border border-dashed border-neu-shadow-dark bg-gray-50 px-4 py-8 text-center">
+                    <i class="fas fa-users-slash text-3xl text-neu-text-light mb-3"></i>
+                    <p class="font-semibold text-neu-text-main mb-1">Sin distribucion por roles</p>
+                    <p class="text-neu-text-light text-sm">Los indicadores apareceran cuando existan usuarios registrados.</p>
+                </div>
             <?php endif; ?>
         </div>
     </div>
 
-    <!-- Sesiones activas -->
     <div class="neu-flat p-6">
         <h3 class="text-xl font-bold text-neu-text-main mb-4">
             <i class="fas fa-chart-pie text-sena-green mr-2"></i>
@@ -155,7 +175,7 @@ $stats = $stats ?? [
                     <div class="w-10 h-10 rounded-full bg-blue-100 text-sena-blue flex items-center justify-center">
                         <i class="fas fa-spinner"></i>
                     </div>
-                    <span class="font-medium">En Progreso</span>
+                    <span class="font-medium">En progreso</span>
                 </div>
                 <span class="font-bold text-xl"><?= number_format($stats['active_sessions'] ?? 0) ?></span>
             </div>
@@ -164,7 +184,7 @@ $stats = $stats ?? [
                     <div class="w-10 h-10 rounded-full bg-purple-100 text-sena-violet flex items-center justify-center">
                         <i class="fas fa-robot"></i>
                     </div>
-                    <span class="font-medium">Dinámicas (IA)</span>
+                    <span class="font-medium">Dinamicas (IA)</span>
                 </div>
                 <span class="font-bold text-xl"><?= number_format($stats['dynamic_sessions'] ?? 0) ?></span>
             </div>
@@ -181,7 +201,6 @@ $stats = $stats ?? [
     </div>
 </div>
 
-<!-- Usuarios recientes -->
 <div class="neu-flat p-6 mb-8">
     <h3 class="text-xl font-bold text-neu-text-main mb-4">
         <i class="fas fa-user-clock text-sena-violet mr-2"></i>
@@ -202,7 +221,7 @@ $stats = $stats ?? [
                 <?php if (!empty($stats['recent_users'])): ?>
                     <?php foreach ($stats['recent_users'] as $recentUser): ?>
                         <tr class="border-b border-gray-100 hover:bg-gray-50 transition-colors duration-150">
-                            <td class="py-3 px-4 text-sm"><?= (int)$recentUser['id'] ?></td>
+                            <td class="py-3 px-4 text-sm"><?= (int) $recentUser['id'] ?></td>
                             <td class="py-3 px-4 font-medium"><?= htmlspecialchars($recentUser['name']) ?></td>
                             <td class="py-3 px-4 text-sm text-neu-text-light"><?= htmlspecialchars($recentUser['email']) ?></td>
                             <td class="py-3 px-4">
@@ -225,9 +244,12 @@ $stats = $stats ?? [
                     <?php endforeach; ?>
                 <?php else: ?>
                     <tr>
-                        <td colspan="5" class="py-8 text-center text-neu-text-light">
-                            <i class="fas fa-inbox text-4xl mb-2 block"></i>
-                            No hay usuarios registrados recientemente
+                        <td colspan="5" class="py-10 text-center">
+                            <div class="max-w-sm mx-auto text-neu-text-light">
+                                <i class="fas fa-inbox text-4xl mb-3 block"></i>
+                                <p class="font-semibold text-neu-text-main mb-1">Sin usuarios recientes</p>
+                                <p class="text-sm">Cuando se registren nuevos usuarios, apareceran aqui con su fecha de alta.</p>
+                            </div>
                         </td>
                     </tr>
                 <?php endif; ?>
@@ -236,11 +258,10 @@ $stats = $stats ?? [
     </div>
 </div>
 
-<!-- Acciones rápidas -->
 <div class="neu-flat p-6">
     <h3 class="text-xl font-bold text-neu-text-main mb-6">
         <i class="fas fa-bolt text-sena-yellow mr-2"></i>
-        Acciones Rápidas
+        Acciones rapidas
     </h3>
     <div class="grid md:grid-cols-4 gap-4">
         <a href="<?= Router::url('/admin/users') ?>"
@@ -265,14 +286,14 @@ $stats = $stats ?? [
                 <i class="fas fa-trophy text-2xl text-yellow-600 group-hover:text-white"></i>
             </div>
             <p class="font-semibold text-neu-text-main">Gestionar Logros</p>
-            <p class="text-xs text-neu-text-light mt-1">Configurar gamificación</p>
+            <p class="text-xs text-neu-text-light mt-1">Configurar gamificacion</p>
         </a>
         <a href="<?= Router::url('/admin/settings') ?>"
            class="group neu-flat p-6 rounded-xl text-center transition-all duration-300 hover:shadow-lg hover:-translate-y-1 border-2 border-transparent hover:border-sena-violet">
             <div class="w-16 h-16 mx-auto mb-3 rounded-full bg-purple-100 flex items-center justify-center transition-all duration-300 group-hover:bg-sena-violet group-hover:text-white">
                 <i class="fas fa-cog text-2xl text-sena-violet group-hover:text-white"></i>
             </div>
-            <p class="font-semibold text-neu-text-main">Configuración</p>
+            <p class="font-semibold text-neu-text-main">Configuracion</p>
             <p class="text-xs text-neu-text-light mt-1">Ajustes del sistema</p>
         </a>
     </div>

@@ -25,7 +25,9 @@ final class RouteController extends Controller
         }
 
         $routeModel = new Route();
-        $routes = $routeModel->listByInstructor((int) $user['id']);
+        $routes = $user['role'] === 'admin'
+            ? $routeModel->listAll()
+            : $routeModel->listByInstructor((int) $user['id']);
 
         $this->view('routes/index', [
             'title' => 'Rutas de aprendizaje',
@@ -54,7 +56,9 @@ final class RouteController extends Controller
         }
 
         $routeModel = new Route();
-        $route = $routeModel->findByIdForInstructor($routeId, (int) $user['id']);
+        $route = $user['role'] === 'admin'
+            ? $routeModel->findById($routeId)
+            : $routeModel->findByIdForInstructor($routeId, (int) $user['id']);
         if (!$route) {
             http_response_code(404);
             $this->view('errors/404', ['title' => 'Ruta no encontrada']);
@@ -104,12 +108,13 @@ final class RouteController extends Controller
         $scenarioModel = new Scenario();
         $scenarios = $scenarioModel->listActiveBasic();
 
-        $this->view('routes/create', [
+        $this->renderRouteForm($user, [
             'title' => 'Crear ruta',
-            'user' => $user,
-            'scenarios' => $scenarios,
-            'errors' => [],
-            'old' => [
+            'heading' => 'Crear Ruta',
+            'subtitle' => 'Define una secuencia de escenarios y asignala a fichas/grupos',
+            'formAction' => '/instructor/routes',
+            'submitLabel' => 'Guardar Ruta',
+            'routeData' => [
                 'name' => '',
                 'description' => '',
                 'scenario_ids' => [],
@@ -117,11 +122,12 @@ final class RouteController extends Controller
                 'start_date' => '',
                 'end_date' => '',
             ],
-        ]);
+        ], $scenarios);
     }
 
     public function store(): void
     {
+        $this->csrfVerify();
         $user = $this->getAuthUser();
         if (!$user) {
             $this->redirect('/login');
@@ -133,55 +139,22 @@ final class RouteController extends Controller
             return;
         }
 
-        $scenarioIdsRaw = $_POST['scenario_ids'] ?? [];
-        $scenarioIds = [];
-        if (is_array($scenarioIdsRaw)) {
-            foreach ($scenarioIdsRaw as $sid) {
-                $sidInt = (int) $sid;
-                if ($sidInt > 0) {
-                    $scenarioIds[] = $sidInt;
-                }
-            }
-        }
-
-        $groupsText = $this->sanitize((string) ($_POST['groups'] ?? ''));
-        $groups = array_values(array_filter(array_map('trim', preg_split('/[\s,;]+/', $groupsText) ?: [])));
-
-        $data = [
-            'name' => $this->sanitize((string) ($_POST['name'] ?? '')),
-            'description' => $this->sanitize((string) ($_POST['description'] ?? '')),
-            'scenario_ids' => $scenarioIds,
-            'groups' => $groups,
-            'start_date' => (string) ($_POST['start_date'] ?? ''),
-            'end_date' => (string) ($_POST['end_date'] ?? ''),
-        ];
-
-        $errors = $this->validate($data, [
-            'name' => 'required|min:4|max:255',
-        ]);
-
-        if (empty($data['scenario_ids'])) {
-            $errors['scenario_ids'][] = 'Selecciona al menos un escenario';
-        }
+        $data = $this->buildRoutePayloadFromRequest();
+        $errors = $this->validateRoutePayload($data);
 
         if (!empty($errors)) {
             $scenarioModel = new Scenario();
             $scenarios = $scenarioModel->listActiveBasic();
 
-            $this->view('routes/create', [
+            $this->renderRouteForm($user, [
                 'title' => 'Crear ruta',
-                'user' => $user,
-                'scenarios' => $scenarios,
+                'heading' => 'Crear Ruta',
+                'subtitle' => 'Define una secuencia de escenarios y asignala a fichas/grupos',
+                'formAction' => '/instructor/routes',
+                'submitLabel' => 'Guardar Ruta',
+                'routeData' => $data,
                 'errors' => $errors,
-                'old' => [
-                    'name' => $data['name'],
-                    'description' => $data['description'],
-                    'scenario_ids' => $data['scenario_ids'],
-                    'groups' => $groupsText,
-                    'start_date' => $data['start_date'],
-                    'end_date' => $data['end_date'],
-                ],
-            ]);
+            ], $scenarios);
             return;
         }
 
@@ -197,6 +170,113 @@ final class RouteController extends Controller
         ]);
 
         $this->redirect('/instructor/routes');
+    }
+
+    public function edit(string $id): void
+    {
+        $user = $this->getAuthUser();
+        if (!$user) {
+            $this->redirect('/login');
+            return;
+        }
+
+        if (!in_array($user['role'], ['instructor', 'admin'], true)) {
+            $this->redirect('/');
+            return;
+        }
+
+        $routeId = (int) $id;
+        if ($routeId <= 0) {
+            $this->redirect('/instructor/routes');
+            return;
+        }
+
+        $routeModel = new Route();
+        $route = $this->findManageableRoute($routeModel, $user, $routeId);
+        if (!$route) {
+            http_response_code(404);
+            $this->view('errors/404', ['title' => 'Ruta no encontrada']);
+            return;
+        }
+
+        $scenarioModel = new Scenario();
+        $scenarios = $scenarioModel->listActiveBasic();
+
+        $this->renderRouteForm($user, [
+            'title' => 'Editar ruta',
+            'heading' => 'Editar Ruta',
+            'subtitle' => 'Actualiza fechas, fichas asignadas y escenarios sin duplicar la ruta',
+            'formAction' => '/instructor/routes/' . $routeId,
+            'submitLabel' => 'Guardar Cambios',
+            'routeData' => [
+                'name' => (string) ($route['name'] ?? ''),
+                'description' => (string) ($route['description'] ?? ''),
+                'scenario_ids' => $route['scenario_ids'] ?? [],
+                'groups' => implode(', ', array_map('strval', $route['groups'] ?? [])),
+                'start_date' => (string) ($route['start_date'] ?? ''),
+                'end_date' => (string) ($route['end_date'] ?? ''),
+            ],
+        ], $scenarios);
+    }
+
+    public function update(string $id): void
+    {
+        $this->csrfVerify();
+
+        $user = $this->getAuthUser();
+        if (!$user) {
+            $this->redirect('/login');
+            return;
+        }
+
+        if (!in_array($user['role'], ['instructor', 'admin'], true)) {
+            $this->redirect('/');
+            return;
+        }
+
+        $routeId = (int) $id;
+        if ($routeId <= 0) {
+            $this->redirect('/instructor/routes');
+            return;
+        }
+
+        $routeModel = new Route();
+        $route = $this->findManageableRoute($routeModel, $user, $routeId);
+        if (!$route) {
+            http_response_code(404);
+            $this->view('errors/404', ['title' => 'Ruta no encontrada']);
+            return;
+        }
+
+        $data = $this->buildRoutePayloadFromRequest();
+        $errors = $this->validateRoutePayload($data);
+
+        if (!empty($errors)) {
+            $scenarioModel = new Scenario();
+            $scenarios = $scenarioModel->listActiveBasic();
+
+            $this->renderRouteForm($user, [
+                'title' => 'Editar ruta',
+                'heading' => 'Editar Ruta',
+                'subtitle' => 'Actualiza fechas, fichas asignadas y escenarios sin duplicar la ruta',
+                'formAction' => '/instructor/routes/' . $routeId,
+                'submitLabel' => 'Guardar Cambios',
+                'routeData' => $data,
+                'errors' => $errors,
+            ], $scenarios);
+            return;
+        }
+
+        $routeModel->update($routeId, [
+            'name' => $data['name'],
+            'description' => $data['description'],
+            'scenario_ids' => $data['scenario_ids'],
+            'groups' => $data['groups_list'],
+            'start_date' => $data['start_date'],
+            'end_date' => $data['end_date'],
+        ]);
+
+        $this->redirect('/instructor/routes/' . $routeId);
     }
 
     public function learnerIndex(): void
@@ -234,7 +314,7 @@ final class RouteController extends Controller
         }
 
         $routeModel = new Route();
-        $route = $routeModel->findActiveById($routeId);
+        $route = $routeModel->findAvailableByIdForLearner($routeId);
         if (!$route) {
             http_response_code(404);
             $this->view('errors/404', ['title' => 'Ruta no encontrada']);
@@ -273,6 +353,94 @@ final class RouteController extends Controller
             'route' => $route,
             'scenarios' => $orderedScenarios,
             'isInstructorView' => false,
+        ]);
+    }
+
+    private function findManageableRoute(Route $routeModel, array $user, int $routeId): ?array
+    {
+        if (($user['role'] ?? '') === 'admin') {
+            return $routeModel->findById($routeId);
+        }
+
+        return $routeModel->findByIdForInstructor($routeId, (int) $user['id']);
+    }
+
+    private function buildRoutePayloadFromRequest(): array
+    {
+        $scenarioIdsRaw = $_POST['scenario_ids'] ?? [];
+        $scenarioIds = [];
+        if (is_array($scenarioIdsRaw)) {
+            foreach ($scenarioIdsRaw as $sid) {
+                $sidInt = (int) $sid;
+                if ($sidInt > 0) {
+                    $scenarioIds[] = $sidInt;
+                }
+            }
+        }
+
+        $groupsText = $this->sanitize((string) ($_POST['groups'] ?? ''));
+        $groups = array_values(array_filter(array_map('trim', preg_split('/[\s,;]+/', $groupsText) ?: [])));
+
+        return [
+            'name' => $this->sanitize((string) ($_POST['name'] ?? '')),
+            'description' => $this->sanitize((string) ($_POST['description'] ?? '')),
+            'scenario_ids' => $scenarioIds,
+            'groups' => $groupsText,
+            'groups_list' => $groups,
+            'start_date' => trim((string) ($_POST['start_date'] ?? '')),
+            'end_date' => trim((string) ($_POST['end_date'] ?? '')),
+        ];
+    }
+
+    private function validateRoutePayload(array $data): array
+    {
+        $errors = $this->validate($data, [
+            'name' => 'required|min:4|max:255',
+        ]);
+
+        if (empty($data['scenario_ids'])) {
+            $errors['scenario_ids'][] = 'Selecciona al menos un escenario';
+        }
+
+        if ($data['start_date'] !== '' && !$this->isValidDate($data['start_date'])) {
+            $errors['start_date'][] = 'La fecha de inicio no es valida';
+        }
+
+        if ($data['end_date'] !== '' && !$this->isValidDate($data['end_date'])) {
+            $errors['end_date'][] = 'La fecha de fin no es valida';
+        }
+
+        if (
+            $data['start_date'] !== ''
+            && $data['end_date'] !== ''
+            && $this->isValidDate($data['start_date'])
+            && $this->isValidDate($data['end_date'])
+            && $data['end_date'] < $data['start_date']
+        ) {
+            $errors['end_date'][] = 'La fecha de fin no puede ser anterior a la fecha de inicio';
+        }
+
+        return $errors;
+    }
+
+    private function isValidDate(string $value): bool
+    {
+        $date = \DateTime::createFromFormat('Y-m-d', $value);
+        return $date !== false && $date->format('Y-m-d') === $value;
+    }
+
+    private function renderRouteForm(array $user, array $config, array $scenarios): void
+    {
+        $this->view('routes/create', [
+            'title' => $config['title'],
+            'user' => $user,
+            'scenarios' => $scenarios,
+            'errors' => $config['errors'] ?? [],
+            'old' => $config['routeData'],
+            'heading' => $config['heading'],
+            'subtitle' => $config['subtitle'],
+            'formAction' => $config['formAction'],
+            'submitLabel' => $config['submitLabel'],
         ]);
     }
 }

@@ -63,12 +63,14 @@ final class GameSession extends Model
             ]);
         } else {
             // Actualización completa (sesiones estáticas)
+            // Nota: con PDO::ATTR_EMULATE_PREPARES=false, un named param no puede repetirse.
+            // Por eso se usa :completion_pct como alias para el CASE.
             $sql = 'UPDATE sessions
                     SET scores_json = :scores_json,
                         final_score = :final_score,
                         decisions_count = :decisions_count,
                         completion_percentage = :completion_percentage,
-                        completed_at = CASE WHEN :completion_percentage >= 100 THEN NOW() ELSE completed_at END
+                        completed_at = CASE WHEN :completion_pct >= 100 THEN NOW() ELSE completed_at END
                     WHERE id = :id';
 
             $this->query($sql, [
@@ -76,6 +78,7 @@ final class GameSession extends Model
                 'final_score' => $finalScore,
                 'decisions_count' => $decisionsCount ?? 0,
                 'completion_percentage' => $completionPercentage ?? 0,
+                'completion_pct' => $completionPercentage ?? 0,
                 'id' => $sessionId,
             ]);
 
@@ -93,11 +96,15 @@ final class GameSession extends Model
     public function historyByUser(int $userId, int $limit = 20): array
     {
         $limit = max(1, min(100, $limit));
-        $sql = "SELECT s.id, s.scenario_id, sc.title AS scenario_title, sc.area, sc.difficulty,
+        $sql = "SELECT s.id, s.scenario_id, s.is_dynamic, s.program_id,
+                       COALESCE(sc.title, p.title, 'Escenario Dinámico') AS scenario_title,
+                       COALESCE(sc.area, 'dinamico') AS area,
+                       COALESCE(sc.difficulty, 'dinamico') AS difficulty,
                        s.final_score, s.decisions_count, s.completion_percentage, s.started_at, s.completed_at,
                        s.scores_json
                 FROM sessions s
-                INNER JOIN scenarios sc ON sc.id = s.scenario_id
+                LEFT JOIN scenarios sc ON sc.id = s.scenario_id
+                LEFT JOIN programs p ON p.id = s.program_id
                 WHERE s.user_id = :user_id
                 ORDER BY s.started_at DESC
                 LIMIT {$limit}";
@@ -222,19 +229,19 @@ final class GameSession extends Model
     public function create(array $data): int
     {
         $fields = [
-            'user_id' => (int)($data['user_id'] ?? 0),
-            'scenario_id' => isset($data['scenario_id']) ? (int)$data['scenario_id'] : null,
-            'program_id' => isset($data['program_id']) ? (int)$data['program_id'] : null,
-            'is_dynamic' => (bool)($data['is_dynamic'] ?? false),
-            'current_stage' => (int)($data['current_stage'] ?? 0),
+            'user_id' => (int) ($data['user_id'] ?? 0),
+            'scenario_id' => isset($data['scenario_id']) ? (int) $data['scenario_id'] : null,
+            'program_id' => isset($data['program_id']) ? (int) $data['program_id'] : null,
+            'is_dynamic' => (bool) ($data['is_dynamic'] ?? false),
+            'current_stage' => (int) ($data['current_stage'] ?? 0),
             'stage1_json' => $data['stage1_json'] ?? null,
             'stage2_json' => $data['stage2_json'] ?? null,
             'stage3_json' => $data['stage3_json'] ?? null,
             'status' => $data['status'] ?? 'pending',
             'scores_json' => $data['scores_json'] ?? json_encode([]),
-            'final_score' => (int)($data['final_score'] ?? 0),
-            'decisions_count' => (int)($data['decisions_count'] ?? 0),
-            'completion_percentage' => (float)($data['completion_percentage'] ?? 0),
+            'final_score' => (int) ($data['final_score'] ?? 0),
+            'decisions_count' => (int) ($data['decisions_count'] ?? 0),
+            'completion_percentage' => (float) ($data['completion_percentage'] ?? 0),
         ];
 
         $sql = 'INSERT INTO sessions (
@@ -305,12 +312,14 @@ final class GameSession extends Model
         $sql = 'UPDATE sessions
                 SET status = :status,
                     completion_percentage = 100,
-                    completed_at = NOW()
+                    completed_at = NOW(),
+                    decisions_count = (SELECT COUNT(*) FROM decisions WHERE session_id = :id2)
                 WHERE id = :id';
 
         $this->query($sql, [
             'status' => 'completed',
             'id' => $sessionId,
+            'id2' => $sessionId,
         ]);
 
         // Recalcular estadísticas del usuario
@@ -319,5 +328,21 @@ final class GameSession extends Model
             $stats = new UserStats();
             $stats->recalculateForUser((int) $row['user_id']);
         }
+    }
+
+    /**
+     * Elimina una sesión y todas sus decisiones asociadas
+     *
+     * @param int $sessionId
+     */
+    public function deleteSession(int $sessionId): void
+    {
+        // El on delete cascade debería borrar las decisiones si la BD está bien configurada
+        // Por precaución, borramos primero las decisiones
+        $sqlDecisions = 'DELETE FROM decisions WHERE session_id = :id';
+        $this->query($sqlDecisions, ['id' => $sessionId]);
+
+        $sqlSession = 'DELETE FROM sessions WHERE id = :id';
+        $this->query($sqlSession, ['id' => $sessionId]);
     }
 }

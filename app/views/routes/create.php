@@ -6,6 +6,10 @@ $scenarios = $scenarios ?? [];
 $errors = $errors ?? [];
 $old = $old ?? [];
 $selectedIds = $old['scenario_ids'] ?? [];
+$heading = $heading ?? 'Crear Ruta';
+$subtitle = $subtitle ?? 'Define una secuencia de escenarios y asignala a fichas/grupos';
+$formAction = $formAction ?? '/instructor/routes';
+$submitLabel = $submitLabel ?? 'Guardar Ruta';
 ?>
 
 <!-- Page Header -->
@@ -14,10 +18,10 @@ $selectedIds = $old['scenario_ids'] ?? [];
         <div>
             <h1 class="text-3xl md:text-4xl font-bold text-neu-text-main mb-2">
                 <i class="fas fa-plus-circle text-sena-green mr-2"></i>
-                Crear Ruta
+                <?= htmlspecialchars($heading) ?>
             </h1>
             <p class="text-neu-text-light">
-                Define una secuencia de escenarios y asignala a fichas/grupos
+                <?= htmlspecialchars($subtitle) ?>
             </p>
         </div>
         <a href="<?= Router::url('/instructor/routes') ?>" class="neu-flat px-4 py-2 rounded-full text-sm">
@@ -44,7 +48,8 @@ $selectedIds = $old['scenario_ids'] ?? [];
         </div>
     <?php endif; ?>
 
-    <form method="post" action="<?= Router::url('/instructor/routes') ?>" class="space-y-6">
+    <form method="post" action="<?= Router::url($formAction) ?>" class="space-y-6">
+        <?= \App\Core\Controller::csrfField() ?>
         <!-- Nombre -->
         <div>
             <label for="name" class="block text-sm font-semibold text-neu-text-main mb-2">
@@ -165,7 +170,7 @@ $selectedIds = $old['scenario_ids'] ?? [];
         <!-- Botones -->
         <div class="flex gap-3 pt-4">
             <button type="submit" class="neu-btn-primary px-6 py-3 rounded-full">
-                <i class="fas fa-save mr-2"></i> Guardar Ruta
+                <i class="fas fa-save mr-2"></i> <?= htmlspecialchars($submitLabel) ?>
             </button>
             <a href="<?= Router::url('/instructor/routes') ?>" class="neu-flat px-6 py-3 rounded-full">
                 Cancelar

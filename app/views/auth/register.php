@@ -27,8 +27,25 @@ $old = $old ?? [];
                 </p>
             </div>
 
+            <!-- Errores de validación -->
+            <?php if (!empty($errors)): ?>
+                <div class="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+                    <div class="flex items-start gap-2">
+                        <i class="fas fa-exclamation-circle mt-0.5 flex-shrink-0"></i>
+                        <ul class="list-none space-y-1">
+                            <?php foreach ($errors as $field => $msgs): ?>
+                                <?php foreach ((array) $msgs as $msg): ?>
+                                    <li><?= htmlspecialchars($msg) ?></li>
+                                <?php endforeach; ?>
+                            <?php endforeach; ?>
+                        </ul>
+                    </div>
+                </div>
+            <?php endif; ?>
+
             <!-- Formulario -->
             <form method="post" action="<?= Router::url('/register') ?>" class="space-y-5">
+                <?= \App\Core\Controller::csrfField() ?>
                 <!-- Nombre -->
                 <div>
                     <label for="name" class="block text-sm font-medium text-neu-text-main mb-2">
@@ -73,7 +90,8 @@ $old = $old ?? [];
                     </label>
                     <select
                         id="role"
-                        name="role"
+                        aria-disabled="true"
+                        disabled
                         required
                         class="neu-input w-full"
                     >
@@ -85,6 +103,9 @@ $old = $old ?? [];
                             👨‍🏫 Instructor - Gestiona programas y evalúa
                         </option>
                     </select>
+                    <p class="mt-2 text-xs text-neu-text-light">
+                        Las cuentas creadas aqui quedan registradas como aprendiz. Los roles elevados se asignan desde administracion.
+                    </p>
                 </div>
 
                 <!-- Ficha (opcional) -->
@@ -166,7 +187,7 @@ $old = $old ?? [];
     </div>
 </div>
 
-<!-- JavaScript para toggle password y ficha -->
+<!-- JavaScript para toggle password -->
 <script>
 function togglePassword() {
     const input = document.getElementById('password');
@@ -179,15 +200,5 @@ function togglePassword() {
         input.type = 'password';
         icon.classList.replace('fa-eye-slash', 'fa-eye');
     }
-}
-
-const roleSelect = document.getElementById('role');
-const fichaContainer = document.getElementById('ficha-container');
-
-if (roleSelect && fichaContainer) {
-    roleSelect.addEventListener('change', function() {
-        fichaContainer.style.display = this.value === 'aprendiz' ? 'block' : 'none';
-    });
-    fichaContainer.style.display = roleSelect.value === 'aprendiz' ? 'block' : 'none';
 }
 </script>

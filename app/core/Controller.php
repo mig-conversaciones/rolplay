@@ -24,7 +24,8 @@ abstract class Controller
         $viewPath = __DIR__ . "/../views/{$view}.php";
 
         if (!file_exists($viewPath)) {
-            die("View {$view} not found");
+            ob_end_clean();
+            throw new \RuntimeException("View '{$view}' not found at {$viewPath}");
         }
 
         require $viewPath;
@@ -49,7 +50,7 @@ abstract class Controller
     protected function json(array $data, int $statusCode = 200): void
     {
         http_response_code($statusCode);
-        header('Content-Type: application/json');
+        header('Content-Type: application/json; charset=utf-8');
         echo json_encode($data, JSON_UNESCAPED_UNICODE);
         exit;
     }
@@ -87,11 +88,61 @@ abstract class Controller
     }
 
     /**
+     * Guarda un mensaje flash en sesion.
+     */
+    protected function flash(string $type, string $message): void
+    {
+        $_SESSION['flash'] = [
+            'type' => $type,
+            'message' => $message,
+        ];
+    }
+
+    /**
+     * Guarda un flash y redirige.
+     */
+    protected function redirectWithFlash(string $path, string $type, string $message): void
+    {
+        $this->flash($type, $message);
+        $this->redirect($path);
+    }
+
+    /**
      * Obtiene el usuario autenticado actual
      */
     protected function getAuthUser(): ?array
     {
         return $_SESSION['user'] ?? null;
+    }
+
+    /**
+     * Exige autenticacion y devuelve el usuario actual.
+     */
+    protected function requireAuth(string $redirectTo = '/login'): ?array
+    {
+        $user = $this->getAuthUser();
+        if ($user !== null) {
+            return $user;
+        }
+
+        $this->redirect($redirectTo);
+        return null;
+    }
+
+    /**
+     * Exige uno de los roles indicados y devuelve el usuario actual.
+     *
+     * @param list<string> $roles
+     */
+    protected function requireAnyRole(array $roles, string $redirectTo = '/'): ?array
+    {
+        $user = $this->getAuthUser();
+        if ($user !== null && in_array($user['role'] ?? null, $roles, true)) {
+            return $user;
+        }
+
+        $this->redirect($redirectTo);
+        return null;
     }
 
     /**
@@ -112,6 +163,58 @@ abstract class Controller
     }
 
     /**
+     * Devuelve una respuesta 404 usando la vista de error.
+     */
+    protected function abortNotFound(string $title = 'No encontrado'): void
+    {
+        http_response_code(404);
+        $this->view('errors/404', ['title' => $title]);
+    }
+
+    // -------------------------------------------------------------------------
+    // CSRF Protection
+    // -------------------------------------------------------------------------
+
+    /**
+     * Genera o devuelve el token CSRF de la sesión actual.
+     */
+    public static function csrfToken(): string
+    {
+        if (empty($_SESSION['csrf_token'])) {
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+        }
+        return $_SESSION['csrf_token'];
+    }
+
+    /**
+     * Devuelve un campo hidden HTML con el token CSRF.
+     */
+    public static function csrfField(): string
+    {
+        $token = htmlspecialchars(self::csrfToken(), ENT_QUOTES, 'UTF-8');
+        return '<input type="hidden" name="csrf_token" value="' . $token . '">';
+    }
+
+    /**
+     * Verifica el token CSRF del request actual.
+     * Acepta el token en $_POST['csrf_token'] (formularios HTML)
+     * o en el header X-CSRF-Token (fetch/AJAX).
+     * Responde 403 y detiene la ejecución si el token no es válido.
+     */
+    protected function csrfVerify(): void
+    {
+        $submitted = $_POST['csrf_token']
+            ?? $_SERVER['HTTP_X_CSRF_TOKEN']
+            ?? '';
+
+        if (!hash_equals(self::csrfToken(), $submitted)) {
+            http_response_code(403);
+            echo 'Token de seguridad inválido. Recarga la página e intenta de nuevo.';
+            exit;
+        }
+    }
+
+    /**
      * Valida datos de entrada
      */
     protected function validate(array $data, array $rules): array
@@ -119,9 +222,9 @@ abstract class Controller
         $errors = [];
 
         foreach ($rules as $field => $ruleString) {
-            $rules = explode('|', $ruleString);
+            $ruleList = explode('|', $ruleString);
 
-            foreach ($rules as $rule) {
+            foreach ($ruleList as $rule) {
                 $value = $data[$field] ?? null;
 
                 // Regla: required

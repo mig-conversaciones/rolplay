@@ -1,14 +1,12 @@
 # RolPlay EDU - .gitignore
 
-# Documentación antigua (ya archivada)
-documentacion_antigua/
-
-# Archivos de entorno
+# Archivos de entorno y secretos locales
 .env
 .env.local
 .env.production
 
 # Dependencias
+# vendor/ no se versiona. Cada entorno debe instalarlo con Composer.
 /vendor/
 node_modules/
 
@@ -18,6 +16,7 @@ Thumbs.db
 *.swp
 *.swo
 *~
+desktop.ini
 
 # IDEs
 .vscode/
@@ -25,29 +24,27 @@ Thumbs.db
 *.sublime-project
 *.sublime-workspace
 
-# Logs
+# Logs y cache locales
 *.log
 logs/
 storage/logs/
-
-# Cache
 storage/cache/
 *.cache
 
-# Uploads temporales (mantener estructura pero no archivos)
+# Reportes y uploads generados en ejecución
+storage/reports/*
+!storage/reports/.gitkeep
 public/uploads/*
 !public/uploads/.gitkeep
+storage/uploads/*
+!storage/uploads/.gitkeep
+!storage/uploads/programs/.gitkeep
 
-# Base de datos (excepto los archivos iniciales del proyecto)
+# Bases de datos locales o temporales
 *.sqlite
 *.db
-# Mantener estos archivos SQL del proyecto:
-!database/schema.sql
-!database/seed_scenarios.sql
-!database/seeders/*.sql
-!database/migrations/*.sql
 
-# Archivos compilados
+# Archivos compilados/binarios
 *.com
 *.class
 *.dll
@@ -59,8 +56,10 @@ public/uploads/*
 *.bak
 *.backup
 *.old
+*_backup_*/
+rolplay_backup_*/
 
-# Archivos grandes de audio/video (excepto los del proyecto)
+# Archivos grandes locales
 *.wav
 *.avi
 *.mov
@@ -68,28 +67,14 @@ public/uploads/*
 
 # Configuraciones locales
 config/local.php
+deploy_local.sh
 
-# PHPStorm
+# PHPStorm / helpers locales
 .phpstorm.meta.php
 _ide_helper.php
 
 # Composer
 composer.phar
-composer.lock
 
-# Windows
-desktop.ini
-
-# Claude AI (herramienta de desarrollo)
+# Herramientas de desarrollo locales
 .claude/
-
-# Backups del proyecto
-*_backup_*/
-rolplay_backup_*/
-
-# Archivos de despliegue local
-deploy_local.sh
-
-# Uploads de programas PDF
-storage/uploads/*
-!storage/uploads/.gitkeep

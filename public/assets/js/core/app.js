@@ -1,27 +1,20 @@
 /**
  * RolPlay EDU - Core Application
- * Sistema de inicialización y gestión de componentes JavaScript
  */
 
 class RolPlayApp {
     constructor() {
         this.components = new Map();
         this.initialized = false;
-        this.debug = false; // Cambiar a true para ver logs
+        this.debug = false;
         this.init();
     }
 
-    /**
-     * Inicialización principal de la aplicación
-     */
     init() {
         if (this.initialized) {
             return;
         }
 
-        this.log('🚀 Iniciando RolPlay EDU...');
-
-        // Esperar a que el DOM esté listo
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', () => this.setup());
         } else {
@@ -31,34 +24,14 @@ class RolPlayApp {
         this.initialized = true;
     }
 
-    /**
-     * Configuración de la aplicación
-     */
     setup() {
-        this.log('⚙️ Configurando aplicación...');
-
-        // Registrar componentes disponibles
         this.registerComponents();
-
-        // Inicializar componentes en el DOM
         this.initComponents();
-
-        // Adjuntar event listeners globales
         this.attachGlobalListeners();
-
-        // Configurar funcionalidades globales
         this.setupGlobalFeatures();
-
-        this.log('✅ Aplicación iniciada correctamente');
     }
 
-    /**
-     * Registrar componentes disponibles
-     */
     registerComponents() {
-        this.log('📦 Registrando componentes...');
-
-        // Componentes interactivos (se cargan dinámicamente)
         if (typeof Modal !== 'undefined') {
             this.registerComponent('modal', Modal);
         }
@@ -67,128 +40,130 @@ class RolPlayApp {
             this.registerComponent('accordion', Accordion);
         }
 
-        if (typeof Dropdown !== 'undefined') {
-            this.registerComponent('dropdown', Dropdown);
-        }
-
-        if (typeof Tabs !== 'undefined') {
-            this.registerComponent('tabs', Tabs);
-        }
-
         if (typeof Toast !== 'undefined') {
             this.registerComponent('toast', Toast);
         }
-
-        if (typeof Tooltip !== 'undefined') {
-            this.registerComponent('tooltip', Tooltip);
-        }
-
-        this.log(`✓ ${this.components.size} componentes registrados`);
     }
 
-    /**
-     * Registrar un componente
-     */
-    registerComponent(name, ComponentClass) {
-        this.components.set(name, ComponentClass);
-        this.log(`  • ${name} registrado`);
+    registerComponent(name, componentClass) {
+        this.components.set(name, componentClass);
     }
 
-    /**
-     * Inicializar componentes en el DOM
-     */
     initComponents() {
-        this.log('🔧 Inicializando componentes en DOM...');
-
-        let initialized = 0;
-
         this.components.forEach((ComponentClass, name) => {
-            const elements = document.querySelectorAll(`[data-component="${name}"]`);
+            document.querySelectorAll(`[data-component="${name}"]`).forEach(element => {
+                if (element.__component) {
+                    return;
+                }
 
-            elements.forEach(el => {
-                if (!el.__component) {
-                    try {
-                        el.__component = new ComponentClass(el);
-                        initialized++;
-                    } catch (error) {
-                        console.error(`Error al inicializar ${name}:`, error);
-                    }
+                try {
+                    element.__component = new ComponentClass(element);
+                } catch (error) {
+                    console.error(`Error al inicializar ${name}:`, error);
                 }
             });
         });
-
-        this.log(`✓ ${initialized} instancias de componentes inicializadas`);
     }
 
-    /**
-     * Adjuntar event listeners globales
-     */
     attachGlobalListeners() {
-        this.log('🎧 Adjuntando listeners globales...');
-
-        // ESC key handler
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') {
-                document.dispatchEvent(new CustomEvent('escape', { detail: e }));
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape') {
+                document.dispatchEvent(new CustomEvent('escape', { detail: event }));
             }
         });
 
-        // Click outside handler
-        document.addEventListener('click', (e) => {
-            document.dispatchEvent(new CustomEvent('clickoutside', { detail: e.target }));
+        document.addEventListener('click', event => {
+            document.dispatchEvent(new CustomEvent('clickoutside', { detail: event.target }));
         });
 
-        // Form submission handler
-        document.addEventListener('submit', (e) => {
-            const form = e.target;
+        document.addEventListener('submit', event => {
+            const form = event.target;
+            if (!form.hasAttribute('data-loading')) {
+                return;
+            }
 
-            // Si el formulario tiene data-loading, mostrar loading state
-            if (form.hasAttribute('data-loading')) {
-                const submitBtn = form.querySelector('[type="submit"]');
-                if (submitBtn) {
-                    submitBtn.classList.add('loading');
-                    submitBtn.disabled = true;
-                }
+            const submitButton = form.querySelector('[type="submit"]');
+            if (submitButton) {
+                submitButton.classList.add('loading');
+                submitButton.disabled = true;
             }
         });
-
-        this.log('✓ Listeners globales configurados');
     }
 
-    /**
-     * Configurar funcionalidades globales
-     */
     setupGlobalFeatures() {
-        this.log('🌟 Configurando funcionalidades globales...');
-
-        // Smooth scroll para anclas
+        this.setupCsrfFetch();
+        this.setupMobileMenu();
         this.setupSmoothScroll();
-
-        // Lazy loading de imágenes
         this.setupLazyLoading();
-
-        // Auto-dismiss de alertas
         this.setupAutoDismissAlerts();
-
-        this.log('✓ Funcionalidades globales configuradas');
+        this.setupConfirmHandlers();
+        this.exposeUxHelpers();
     }
 
-    /**
-     * Configurar smooth scroll
-     */
+    setupCsrfFetch() {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+        if (!csrfToken || typeof window.fetch !== 'function' || window.__rolplayCsrfPatched) {
+            return;
+        }
+
+        const originalFetch = window.fetch.bind(window);
+        window.fetch = (url, options = {}) => {
+            const method = (options.method || 'GET').toUpperCase();
+            if (method !== 'GET' && method !== 'HEAD') {
+                options.headers = Object.assign({}, options.headers, {
+                    'X-CSRF-Token': csrfToken
+                });
+            }
+            return originalFetch(url, options);
+        };
+
+        window.__rolplayCsrfPatched = true;
+    }
+
+    setupMobileMenu() {
+        const mobileMenuButton = document.getElementById('mobile-menu-button');
+        const mobileMenu = document.getElementById('mobile-menu');
+        const closeMobileMenu = document.getElementById('close-mobile-menu');
+        const mobileMenuOverlay = document.getElementById('mobile-menu-overlay');
+
+        if (!mobileMenu || !mobileMenuOverlay) {
+            return;
+        }
+
+        const close = () => {
+            mobileMenu.classList.remove('open');
+            mobileMenuOverlay.classList.add('hidden');
+            document.body.style.overflow = '';
+            mobileMenuButton?.setAttribute('aria-expanded', 'false');
+        };
+
+        const open = () => {
+            mobileMenu.classList.add('open');
+            mobileMenuOverlay.classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+            mobileMenuButton?.setAttribute('aria-expanded', 'true');
+            closeMobileMenu?.focus();
+        };
+
+        mobileMenuButton?.addEventListener('click', open);
+        closeMobileMenu?.addEventListener('click', close);
+        mobileMenuOverlay.addEventListener('click', close);
+        mobileMenu.querySelectorAll('a').forEach(link => {
+            link.addEventListener('click', close);
+        });
+    }
+
     setupSmoothScroll() {
         document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-            anchor.addEventListener('click', function (e) {
+            anchor.addEventListener('click', function (event) {
                 const href = this.getAttribute('href');
                 if (href !== '#' && document.querySelector(href)) {
-                    e.preventDefault();
-                    const target = document.querySelector(href);
-                    target.scrollIntoView({
+                    event.preventDefault();
+                    document.querySelector(href).scrollIntoView({
                         behavior: 'smooth',
                         block: 'start'
                     });
 
-                    // Actualizar URL sin recargar
                     if (history.pushState) {
                         history.pushState(null, null, href);
                     }
@@ -197,36 +172,31 @@ class RolPlayApp {
         });
     }
 
-    /**
-     * Configurar lazy loading
-     */
     setupLazyLoading() {
-        if ('IntersectionObserver' in window) {
-            const lazyImages = document.querySelectorAll('[data-lazy-src]');
-
-            const imageObserver = new IntersectionObserver((entries, observer) => {
-                entries.forEach(entry => {
-                    if (entry.isIntersecting) {
-                        const img = entry.target;
-                        img.src = img.dataset.lazySrc;
-                        img.removeAttribute('data-lazy-src');
-                        imageObserver.unobserve(img);
-                    }
-                });
-            });
-
-            lazyImages.forEach(img => imageObserver.observe(img));
+        if (!('IntersectionObserver' in window)) {
+            return;
         }
+
+        const lazyImages = document.querySelectorAll('[data-lazy-src]');
+        const imageObserver = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (!entry.isIntersecting) {
+                    return;
+                }
+
+                const image = entry.target;
+                image.src = image.dataset.lazySrc;
+                image.removeAttribute('data-lazy-src');
+                imageObserver.unobserve(image);
+            });
+        });
+
+        lazyImages.forEach(image => imageObserver.observe(image));
     }
 
-    /**
-     * Auto-dismiss de alertas/flash messages
-     */
     setupAutoDismissAlerts() {
-        const alerts = document.querySelectorAll('[data-auto-dismiss]');
-
-        alerts.forEach(alert => {
-            const delay = parseInt(alert.dataset.autoDismiss) || 5000;
+        document.querySelectorAll('[data-auto-dismiss]').forEach(alert => {
+            const delay = parseInt(alert.dataset.autoDismiss, 10) || 5000;
 
             setTimeout(() => {
                 alert.style.opacity = '0';
@@ -236,29 +206,166 @@ class RolPlayApp {
         });
     }
 
-    /**
-     * Re-inicializar componentes (útil para contenido dinámico)
-     */
+    exposeUxHelpers() {
+        window.showToast = (message, type = 'info', duration = 4000) => this.showToast(message, type, duration);
+        window.showConfirm = (message, options = {}) => this.showConfirm(message, options);
+    }
+
+    showToast(message, type = 'info', duration = 4000) {
+        const region = document.getElementById('app-toast-region');
+        if (!region || !message) {
+            return;
+        }
+
+        const iconMap = {
+            success: 'fa-circle-check',
+            error: 'fa-circle-xmark',
+            warning: 'fa-triangle-exclamation',
+            info: 'fa-circle-info'
+        };
+        const toast = document.createElement('div');
+        toast.className = `app-toast is-${type}`;
+        toast.setAttribute('role', 'status');
+        const icon = document.createElement('i');
+        icon.className = `fas ${iconMap[type] || iconMap.info} mt-1`;
+        const text = document.createElement('div');
+        text.className = 'flex-1 text-sm leading-6';
+        text.textContent = String(message);
+        const closeButton = document.createElement('button');
+        closeButton.type = 'button';
+        closeButton.className = 'text-neu-text-light hover:text-neu-text-main';
+        closeButton.setAttribute('aria-label', 'Cerrar notificacion');
+        closeButton.innerHTML = '<i class="fas fa-xmark"></i>';
+        toast.append(icon, text, closeButton);
+
+        const removeToast = () => {
+            toast.style.opacity = '0';
+            toast.style.transform = 'translateY(-8px)';
+            setTimeout(() => toast.remove(), 180);
+        };
+
+        closeButton.addEventListener('click', removeToast);
+        region.appendChild(toast);
+        window.setTimeout(removeToast, Math.max(1800, duration));
+    }
+
+    showConfirm(message, options = {}) {
+        const modal = document.getElementById('app-confirm-modal');
+        const messageNode = document.getElementById('app-confirm-message');
+        const titleNode = document.getElementById('app-confirm-title');
+        const acceptButton = document.getElementById('app-confirm-accept');
+        const cancelButton = document.getElementById('app-confirm-cancel');
+
+        if (!modal || !messageNode || !acceptButton || !cancelButton) {
+            return Promise.resolve(window.confirm(message));
+        }
+
+        messageNode.textContent = String(message || 'Esta accion requiere confirmacion.');
+        titleNode.textContent = String(options.title || 'Confirmar accion');
+        acceptButton.textContent = String(options.acceptText || 'Confirmar');
+        cancelButton.textContent = String(options.cancelText || 'Cancelar');
+        modal.classList.add('is-open');
+        modal.setAttribute('aria-hidden', 'false');
+        acceptButton.focus();
+
+        return new Promise(resolve => {
+            const close = (result) => {
+                modal.classList.remove('is-open');
+                modal.setAttribute('aria-hidden', 'true');
+                modal.removeEventListener('click', handleBackdrop);
+                document.removeEventListener('keydown', handleKeydown);
+                acceptButton.removeEventListener('click', handleAccept);
+                cancelButton.removeEventListener('click', handleCancel);
+                resolve(result);
+            };
+
+            const handleAccept = () => close(true);
+            const handleCancel = () => close(false);
+            const handleBackdrop = (event) => {
+                if (event.target === modal) {
+                    close(false);
+                }
+            };
+            const handleKeydown = (event) => {
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    close(false);
+                }
+            };
+
+            modal.addEventListener('click', handleBackdrop);
+            document.addEventListener('keydown', handleKeydown);
+            acceptButton.addEventListener('click', handleAccept);
+            cancelButton.addEventListener('click', handleCancel);
+        });
+    }
+
+    setupConfirmHandlers() {
+        document.addEventListener('submit', async event => {
+            const form = event.target;
+            if (!(form instanceof HTMLFormElement)) {
+                return;
+            }
+
+            const message = form.dataset.confirmMessage;
+            if (!message || form.dataset.confirmed === 'true') {
+                return;
+            }
+
+            event.preventDefault();
+            const accepted = await this.showConfirm(message, {
+                title: form.dataset.confirmTitle || 'Confirmar accion',
+                acceptText: form.dataset.confirmAccept || 'Confirmar',
+                cancelText: form.dataset.confirmCancel || 'Cancelar'
+            });
+
+            if (!accepted) {
+                return;
+            }
+
+            form.dataset.confirmed = 'true';
+            form.submit();
+            window.setTimeout(() => {
+                delete form.dataset.confirmed;
+            }, 0);
+        });
+
+        document.addEventListener('click', async event => {
+            const trigger = event.target.closest('[data-confirm-message]');
+            if (!trigger || trigger.tagName === 'FORM') {
+                return;
+            }
+
+            const form = trigger.closest('form');
+            if (!form || form.dataset.confirmed === 'true') {
+                return;
+            }
+
+            event.preventDefault();
+            const accepted = await this.showConfirm(trigger.dataset.confirmMessage, {
+                title: trigger.dataset.confirmTitle || 'Confirmar accion',
+                acceptText: trigger.dataset.confirmAccept || 'Confirmar',
+                cancelText: trigger.dataset.confirmCancel || 'Cancelar'
+            });
+
+            if (!accepted) {
+                return;
+            }
+
+            form.dataset.confirmed = 'true';
+            form.requestSubmit();
+            window.setTimeout(() => {
+                delete form.dataset.confirmed;
+            }, 0);
+        });
+    }
+
     refresh() {
-        this.log('🔄 Refrescando componentes...');
         this.initComponents();
     }
 
-    /**
-     * Logging condicional
-     */
-    log(...args) {
-        if (this.debug) {
-            console.log('[RolPlay EDU]', ...args);
-        }
-    }
-
-    /**
-     * API pública para crear componentes dinámicamente
-     */
     createComponent(name, element) {
         const ComponentClass = this.components.get(name);
-
         if (!ComponentClass) {
             console.error(`Componente '${name}' no encontrado`);
             return null;
@@ -279,10 +386,8 @@ class RolPlayApp {
     }
 }
 
-// Crear instancia global de la aplicación
 window.RolPlayApp = new RolPlayApp();
 
-// Export para módulos
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = RolPlayApp;
 }

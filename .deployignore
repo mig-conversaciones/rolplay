@@ -1,0 +1,17 @@
+.git/
+.claude/
+docs/
+tests/
+landing/
+database/seeders/
+.phpunit.result.cache
+phpunit.xml
+ACCESOS_SISTEMA.md
+ESTRUCTURA_PRODUCCION.md
+README.md
+img/
+storage/logs/
+storage/cache/
+storage/backup/
+vendor/**/.git/
+

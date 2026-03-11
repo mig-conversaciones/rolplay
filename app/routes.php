@@ -8,12 +8,17 @@ $router->get('/', 'AuthController', 'showLogin');
 // Scenarios (aprendiz)
 $router->get('/scenarios', 'ScenarioController', 'index');
 $router->get('/scenarios/{id}', 'ScenarioController', 'show');
+$router->post('/scenarios/{id}/delete', 'ScenarioController', 'delete');
 $router->post('/api/sessions/start/{id}', 'PlayerController', 'startSession');
 $router->post('/api/decisions', 'PlayerController', 'recordDecision');
 
 // Perfil (aprendiz)
 $router->get('/profile', 'ProfileController', 'show');
+$router->post('/profile/update', 'ProfileController', 'update');
+$router->post('/profile/password', 'ProfileController', 'updatePassword');
+$router->get('/profile/scenarios/{id}/history', 'ProfileController', 'scenarioHistory');
 $router->get('/sessions/{id}', 'SessionController', 'show');
+$router->post('/sessions/{id}/delete', 'SessionController', 'delete');
 
 // Notificaciones
 $router->get('/notifications', 'NotificationController', 'index');
@@ -28,14 +33,20 @@ $router->get('/sessions/{id}/results', 'SessionController', 'results');
 
 // Instructor
 $router->get('/instructor', 'InstructorController', 'dashboard');
+$router->get('/instructor/aprendices', 'InstructorController', 'learners');
+$router->get('/instructor/aprendices/{id}/edit', 'InstructorController', 'editLearner');
+$router->post('/instructor/aprendices/{id}', 'InstructorController', 'updateLearner');
 $router->get('/instructor/routes', 'RouteController', 'index');
 $router->get('/instructor/routes/create', 'RouteController', 'create');
 $router->post('/instructor/routes', 'RouteController', 'store');
+$router->get('/instructor/routes/{id}/edit', 'RouteController', 'edit');
+$router->post('/instructor/routes/{id}', 'RouteController', 'update');
 $router->get('/instructor/routes/{id}', 'RouteController', 'show');
 $router->get('/instructor/programs', 'ProgramController', 'index');
 $router->get('/instructor/programs/create', 'ProgramController', 'create');
 $router->post('/instructor/programs', 'ProgramController', 'store');
 $router->get('/instructor/programs/{id}', 'ProgramController', 'show');
+$router->get('/instructor/programs/{id}/download-pdf', 'ProgramController', 'downloadPdf');
 $router->post('/instructor/programs/{id}/analyze', 'ProgramController', 'analyze');
 $router->post('/instructor/programs/{id}/analyze-async', 'ProgramController', 'analyzeAsync');
 $router->get('/instructor/programs/{id}/analysis-status', 'ProgramController', 'analysisStatus');
@@ -56,6 +67,7 @@ $router->post('/achievements', 'AchievementController', 'store');
 $router->get('/achievements/{id}/edit', 'AchievementController', 'edit');
 $router->post('/achievements/{id}', 'AchievementController', 'update');
 $router->post('/achievements/{id}/delete', 'AchievementController', 'delete');
+$router->get('/achievements/{id}', 'AchievementController', 'show');
 $router->post('/api/achievements/check-unlocks', 'AchievementController', 'checkUnlocks');
 
 // Reports (instructor)

@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 use App\Core\Router;
 
-$user = $user ?? null;
+$targetUser = $targetUser ?? null;
 $errors = $errors ?? [];
 $old = $old ?? [];
 ?>
 
-<?php if (!$user): ?>
+<?php if (!$targetUser): ?>
     <div class="neu-flat p-12 text-center">
         <h2 class="text-2xl font-bold text-neu-text-main mb-2">Usuario no encontrado</h2>
         <p class="text-neu-text-light mb-6">El usuario que intentas editar no existe.</p>
@@ -28,7 +28,7 @@ $old = $old ?? [];
                 Editar Usuario
             </h1>
             <p class="text-neu-text-light">
-                Modifica la información del usuario: <strong><?= htmlspecialchars($user['name']) ?></strong>
+                Modifica la información del usuario: <strong><?= htmlspecialchars($targetUser['name']) ?></strong>
             </p>
         </div>
         <a href="<?= Router::url('/admin/users') ?>" class="neu-flat px-4 py-2 rounded-full">
@@ -39,7 +39,13 @@ $old = $old ?? [];
 
 <!-- Formulario -->
 <div class="neu-flat p-8 max-w-3xl mx-auto">
-    <form method="POST" action="<?= Router::url('/admin/users/' . $user['id']) ?>" class="space-y-6">
+    <?php if ($errors !== []): ?>
+        <div class="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">
+            Corrige los campos marcados antes de guardar.
+        </div>
+    <?php endif; ?>
+    <form method="POST" action="<?= Router::url('/admin/users/' . $targetUser['id']) ?>" class="space-y-6">
+        <?= \App\Core\Controller::csrfField() ?>
         <!-- Nombre completo -->
         <div>
             <label for="name" class="block text-sm font-semibold text-neu-text-main mb-2">
@@ -48,7 +54,7 @@ $old = $old ?? [];
             <input type="text"
                    id="name"
                    name="name"
-                   value="<?= htmlspecialchars($old['name'] ?? $user['name']) ?>"
+                   value="<?= htmlspecialchars($old['name'] ?? $targetUser['name']) ?>"
                    required
                    class="neu-input w-full">
         </div>
@@ -61,7 +67,7 @@ $old = $old ?? [];
             <input type="email"
                    id="email"
                    name="email"
-                   value="<?= htmlspecialchars($old['email'] ?? $user['email']) ?>"
+                   value="<?= htmlspecialchars($old['email'] ?? $targetUser['email']) ?>"
                    required
                    class="neu-input w-full">
         </div>
@@ -75,16 +81,29 @@ $old = $old ?? [];
                     name="role"
                     required
                     class="neu-input w-full">
-                <option value="aprendiz" <?= ($old['role'] ?? $user['role']) === 'aprendiz' ? 'selected' : '' ?>>
+                <option value="aprendiz" <?= ($old['role'] ?? $targetUser['role']) === 'aprendiz' ? 'selected' : '' ?>>
                     Aprendiz
                 </option>
-                <option value="instructor" <?= ($old['role'] ?? $user['role']) === 'instructor' ? 'selected' : '' ?>>
+                <option value="instructor" <?= ($old['role'] ?? $targetUser['role']) === 'instructor' ? 'selected' : '' ?>>
                     Instructor
                 </option>
-                <option value="admin" <?= ($old['role'] ?? $user['role']) === 'admin' ? 'selected' : '' ?>>
+                <option value="admin" <?= ($old['role'] ?? $targetUser['role']) === 'admin' ? 'selected' : '' ?>>
                     Administrador
                 </option>
             </select>
+        </div>
+
+        <!-- Ficha -->
+        <div>
+            <label for="ficha" class="block text-sm font-semibold text-neu-text-main mb-2">
+                Número de Ficha
+            </label>
+            <input type="text"
+                   id="ficha"
+                   name="ficha"
+                   value="<?= htmlspecialchars($old['ficha'] ?? $targetUser['ficha'] ?? '') ?>"
+                   placeholder="Ej: 2345678"
+                   class="neu-input w-full">
         </div>
 
         <!-- Cambiar contraseña (opcional) -->

@@ -3,6 +3,8 @@
 use App\Core\Router;
 
 $routes = $routes ?? [];
+$user = $user ?? null;
+$dashboardUrl = (($user['role'] ?? '') === 'admin') ? '/admin' : '/instructor';
 ?>
 
 <!-- Page Header -->
@@ -18,7 +20,7 @@ $routes = $routes ?? [];
             </p>
         </div>
         <div class="flex flex-wrap gap-2">
-            <a href="<?= Router::url('/instructor') ?>" class="neu-flat px-4 py-2 rounded-full text-sm">
+            <a href="<?= Router::url($dashboardUrl) ?>" class="neu-flat px-4 py-2 rounded-full text-sm">
                 <i class="fas fa-arrow-left mr-1"></i> Dashboard
             </a>
             <a href="<?= Router::url('/instructor/routes/create') ?>" class="neu-btn-primary px-4 py-2 rounded-full text-sm">
@@ -118,11 +120,11 @@ $routes = $routes ?? [];
                             <i class="fas fa-eye mr-1"></i> Ver Detalle
                         </a>
                         <a
-                            href="<?= Router::url('/instructor/routes/create') ?>"
+                            href="<?= Router::url('/instructor/routes/' . (int) ($r['id'] ?? 0) . '/edit') ?>"
                             class="neu-flat px-3 py-2 rounded-full text-sm"
-                            title="Duplicar ruta"
+                            title="Editar ruta"
                         >
-                            <i class="fas fa-copy text-neu-text-light"></i>
+                            <i class="fas fa-pen text-neu-text-light"></i>
                         </a>
                     </div>
                 </div>
