@@ -1,216 +1,43 @@
 <?php
-
-declare(strict_types=1);
-
-use App\Core\Router;
-
-$users = $users ?? [];
-$filters = $filters ?? [];
-$pagination = $pagination ?? ['page' => 1, 'totalPages' => 1, 'total' => 0];
-
-$buildPageUrl = static function (int $page, array $filters): string {
-    $query = array_filter([
-        'page' => $page > 1 ? $page : null,
-        'role' => $filters['role'] ?? null,
-        'name' => $filters['name'] ?? null,
-        'email' => $filters['email'] ?? null,
-        'status' => $filters['status'] ?? null,
-    ], static fn ($value): bool => $value !== null && $value !== '');
-
-    $base = Router::url('/admin/users');
-    return $query === [] ? $base : $base . '?' . http_build_query($query);
-};
+/**
+ * @var array<string, mixed> $user
+ * @var list<array<string, mixed>> $users
+ * @var array<string, string> $filters
+ * @var array{page: int, total: int, totalPages: int} $pagination
+ */
 ?>
-
-<div id="admin-users-page">
-<div class="mb-8">
-    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-            <h1 class="text-3xl md:text-4xl font-bold text-neu-text-main mb-2">
-                <i class="fas fa-users text-sena-blue mr-2"></i>
-                Gestion de Usuarios
-            </h1>
-            <p class="text-neu-text-light">
-                Administra usuarios con filtros y paginacion para escalar el crecimiento del sistema.
-            </p>
-        </div>
-        <div class="flex gap-3">
-            <a href="<?= Router::url('/admin/users/create') ?>" class="neu-btn-primary px-4 py-2 rounded-full">
-                <i class="fas fa-user-plus"></i> Crear Usuario
-            </a>
-            <a href="<?= Router::url('/admin') ?>" class="neu-flat px-4 py-2 rounded-full">
-                <i class="fas fa-arrow-left"></i> Dashboard
-            </a>
-        </div>
-    </div>
-</div>
-
-<div class="neu-flat p-6 mb-8">
-    <form method="get" action="<?= Router::url('/admin/users') ?>" class="grid md:grid-cols-4 gap-4">
-        <div>
-            <label for="filter-role" class="block text-sm font-semibold text-neu-text-main mb-2">Rol</label>
-            <select id="filter-role" name="role" class="neu-input w-full">
-                <option value="">Todos</option>
-                <option value="admin" <?= ($filters['role'] ?? '') === 'admin' ? 'selected' : '' ?>>Administrador</option>
-                <option value="instructor" <?= ($filters['role'] ?? '') === 'instructor' ? 'selected' : '' ?>>Instructor</option>
-                <option value="aprendiz" <?= ($filters['role'] ?? '') === 'aprendiz' ? 'selected' : '' ?>>Aprendiz</option>
-            </select>
-        </div>
-        <div>
-            <label for="search-name" class="block text-sm font-semibold text-neu-text-main mb-2">Nombre</label>
-            <input type="text" id="search-name" name="name" value="<?= htmlspecialchars((string) ($filters['name'] ?? '')) ?>" placeholder="Buscar nombre..." class="neu-input w-full">
-        </div>
-        <div>
-            <label for="search-email" class="block text-sm font-semibold text-neu-text-main mb-2">Email</label>
-            <input type="text" id="search-email" name="email" value="<?= htmlspecialchars((string) ($filters['email'] ?? '')) ?>" placeholder="Buscar email..." class="neu-input w-full">
-        </div>
-        <div>
-            <label for="filter-status" class="block text-sm font-semibold text-neu-text-main mb-2">Estado</label>
-            <select id="filter-status" name="status" class="neu-input w-full">
-                <option value="">Todos</option>
-                <option value="active" <?= ($filters['status'] ?? '') === 'active' ? 'selected' : '' ?>>Activos</option>
-                <option value="inactive" <?= ($filters['status'] ?? '') === 'inactive' ? 'selected' : '' ?>>Inactivos</option>
-            </select>
-        </div>
-        <div class="md:col-span-4 flex flex-wrap gap-3 justify-end">
-            <a href="<?= Router::url('/admin/users') ?>" class="neu-flat px-4 py-2 rounded-full">
-                <i class="fas fa-rotate-left"></i> Limpiar
-            </a>
-            <button type="submit" class="neu-btn-primary px-4 py-2 rounded-full">
-                <i class="fas fa-search"></i> Aplicar filtros
-            </button>
-        </div>
-    </form>
-</div>
-
-<div class="flex items-center justify-between mb-4">
-    <p class="text-sm text-neu-text-light">
-        <?= number_format((int) ($pagination['total'] ?? 0)) ?> usuario(s) encontrados.
-    </p>
-    <p class="text-sm text-neu-text-light">
-        Pagina <?= (int) ($pagination['page'] ?? 1) ?> de <?= (int) ($pagination['totalPages'] ?? 1) ?>
-    </p>
-</div>
-
-<div class="neu-flat overflow-hidden">
-    <div class="overflow-x-auto">
-        <?php if (empty($users)): ?>
-            <div class="p-12 text-center">
-                <h3 class="text-2xl font-bold text-neu-text-main mb-2">No hay usuarios para mostrar</h3>
-                <p class="text-neu-text-light mb-4">Ajusta los filtros o crea un nuevo usuario.</p>
-                <a href="<?= Router::url('/admin/users/create') ?>" class="neu-btn-primary px-4 py-2 rounded-full mt-4">
-                    <i class="fas fa-user-plus"></i> Crear Usuario
-                </a>
-            </div>
-        <?php else: ?>
-            <table class="w-full">
-                <thead class="neu-convex">
-                    <tr>
-                        <th class="text-left py-4 px-6 font-semibold">ID</th>
-                        <th class="text-left py-4 px-6 font-semibold">Nombre</th>
-                        <th class="text-left py-4 px-6 font-semibold">Email</th>
-                        <th class="text-left py-4 px-6 font-semibold">Rol</th>
-                        <th class="text-left py-4 px-6 font-semibold">Ficha</th>
-                        <th class="text-left py-4 px-6 font-semibold">Estado</th>
-                        <th class="text-left py-4 px-6 font-semibold">Registro</th>
-                        <th class="text-center py-4 px-6 font-semibold">Acciones</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($users as $listedUser): ?>
-                        <?php
-                        $role = (string) ($listedUser['role'] ?? 'aprendiz');
-                        $roleClass = match ($role) {
-                            'admin' => 'bg-purple-100 text-purple-800',
-                            'instructor' => 'bg-blue-100 text-blue-800',
-                            default => 'bg-green-100 text-green-800',
-                        };
-                        $isActive = (int) ($listedUser['active'] ?? 0) === 1;
-                        ?>
-                        <tr class="border-b border-neu-shadow-dark">
-                            <td class="py-4 px-6 font-medium"><?= (int) $listedUser['id'] ?></td>
-                            <td class="py-4 px-6 text-neu-text-main font-medium"><?= htmlspecialchars((string) $listedUser['name']) ?></td>
-                            <td class="py-4 px-6 text-neu-text-light"><?= htmlspecialchars((string) $listedUser['email']) ?></td>
-                            <td class="py-4 px-6">
-                                <span class="px-3 py-1 rounded-full text-xs font-semibold <?= $roleClass ?>">
-                                    <?= htmlspecialchars($role) ?>
-                                </span>
-                            </td>
-                            <td class="py-4 px-6 text-neu-text-light"><?= htmlspecialchars((string) ($listedUser['ficha'] ?? 'Sin asignar')) ?></td>
-                            <td class="py-4 px-6">
-                                <span class="px-3 py-1 rounded-full text-xs font-semibold <?= $isActive ? 'bg-green-100 text-green-800' : 'bg-gray-200 text-gray-700' ?>">
-                                    <?= $isActive ? 'Activo' : 'Inactivo' ?>
-                                </span>
-                            </td>
-                            <td class="py-4 px-6 text-neu-text-light text-sm"><?= date('d/m/Y', strtotime((string) $listedUser['created_at'])) ?></td>
-                            <td class="py-4 px-6">
-                                <div class="flex gap-2 justify-center">
-                                    <a href="<?= Router::url('/admin/users/' . $listedUser['id'] . '/edit') ?>" class="neu-icon-btn">
-                                        <i class="fas fa-edit"></i>
-                                    </a>
-                                    <button type="button"
-                                            class="neu-icon-btn"
-                                            data-delete-user
-                                            data-user-id="<?= (int) $listedUser['id'] ?>"
-                                            data-user-name="<?= htmlspecialchars((string) $listedUser['name'], ENT_QUOTES) ?>">
-                                        <i class="fas fa-trash"></i>
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-        <?php endif; ?>
-    </div>
-</div>
-
-<?php if ((int) ($pagination['totalPages'] ?? 1) > 1): ?>
-    <div class="mt-6 flex flex-wrap items-center justify-center gap-2">
-        <?php $currentPage = (int) ($pagination['page'] ?? 1); ?>
-        <?php $startPage = max(1, $currentPage - 2); ?>
-        <?php $endPage = min((int) $pagination['totalPages'], $currentPage + 2); ?>
-        <a href="<?= htmlspecialchars($buildPageUrl(max(1, $currentPage - 1), $filters)) ?>"
-           class="neu-flat px-4 py-2 rounded-full <?= $currentPage <= 1 ? 'pointer-events-none opacity-50' : '' ?>">
-            <i class="fas fa-chevron-left"></i>
-        </a>
-        <?php for ($page = $startPage; $page <= $endPage; $page++): ?>
-            <a href="<?= htmlspecialchars($buildPageUrl($page, $filters)) ?>"
-               class="<?= $page === $currentPage ? 'neu-btn-primary' : 'neu-flat' ?> px-4 py-2 rounded-full">
-                <?= $page ?>
-            </a>
-        <?php endfor; ?>
-        <a href="<?= htmlspecialchars($buildPageUrl(min((int) $pagination['totalPages'], $currentPage + 1), $filters)) ?>"
-           class="neu-flat px-4 py-2 rounded-full <?= $currentPage >= (int) $pagination['totalPages'] ? 'pointer-events-none opacity-50' : '' ?>">
-            <i class="fas fa-chevron-right"></i>
-        </a>
-    </div>
-<?php endif; ?>
-
-<div id="delete-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
-    <div class="neu-flat max-w-md w-full p-6">
-        <div class="text-center mb-6">
-            <h3 class="text-2xl font-bold text-neu-text-main mb-2">Eliminar usuario</h3>
-            <p class="text-neu-text-light">
-                Estas a punto de eliminar a <strong id="delete-user-name"></strong>. Esta accion no se puede deshacer.
-            </p>
-        </div>
-        <form id="delete-form" method="POST" action="">
-            <?= \App\Core\Controller::csrfField() ?>
-            <div class="flex gap-3">
-                <button type="button" data-close-delete-modal class="flex-1 neu-flat px-4 py-3 rounded-full font-semibold">
-                    Cancelar
-                </button>
-                <button type="submit" class="flex-1 neu-btn-primary px-4 py-3 rounded-full font-semibold">
-                    <i class="fas fa-trash mr-2"></i>Eliminar
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<script type="application/json" id="admin-users-data"><?= json_encode([
-    'deleteBaseUrl' => Router::url('/admin/users'),
-], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?></script>
-<script src="<?= Router::url('/assets/js/pages/admin-users-index.js') ?>"></script>
+<div class="stack">
+    <div class="page-head"><h1>Usuarios</h1><a class="btn" href="<?= e(url('/admin/users/create')) ?>"><?= icon('plus') ?>Crear usuario</a></div>
+    <search class="card"><form class="filters" method="get" action="<?= e(url('/admin/users')) ?>">
+        <div class="field"><label for="name">Nombre</label><input class="input" id="name" name="name" value="<?= e($filters['name']) ?>"></div>
+        <div class="field"><label for="email">Correo</label><input class="input" id="email" name="email" value="<?= e($filters['email']) ?>"></div>
+        <div class="field"><label for="role">Rol</label><select class="input" id="role" name="role"><?php foreach (['' => 'Todos', 'aprendiz' => 'Aprendices', 'instructor' => 'Instructores', 'admin' => 'Administradores'] as $key => $text): ?><option<?= attrs(['value' => $key, 'selected' => $key === $filters['role']]) ?>><?= $text ?></option><?php endforeach ?></select></div>
+        <div class="field"><label for="status">Estado</label><select class="input" id="status" name="status"><?php foreach (['' => 'Todos', 'active' => 'Activos', 'inactive' => 'Inactivos'] as $key => $text): ?><option<?= attrs(['value' => $key, 'selected' => $key === $filters['status']]) ?>><?= $text ?></option><?php endforeach ?></select></div>
+        <button class="btn btn-secondary"><?= icon('search') ?>Buscar</button>
+    </form></search>
+    <section class="card stack table-wrap" aria-label="Resultados">
+<?php if ($users === []): ?>
+        <div class="empty"><?= icon('users') ?><p>Nadie coincide con esa búsqueda.</p><a href="<?= e(url('/admin/users')) ?>">Quitar filtros</a></div>
+<?php else: ?>
+        <table class="table">
+            <caption class="sr-only">Usuarios</caption>
+            <thead><tr><th scope="col">Nombre</th><th scope="col">Correo</th><th scope="col">Rol</th><th scope="col">Estado</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
+            <tbody>
+<?php foreach ($users as $row): $id = (int) $row['id']; ?>
+                <tr>
+                    <th scope="row"><?= e($row['name']) ?></th>
+                    <td data-label="Correo"><span class="min-w-0 wrap-anywhere"><?= e($row['email']) ?></span></td>
+                    <td data-label="Rol"><?= e(label($row['role'])) ?></td>
+                    <td data-label="Estado"><span><?= (bool) $row['active'] ? badge('Activo', 'good') : badge('Inactivo') ?></span></td>
+                    <td><div class="actions">
+                        <a class="btn btn-quiet" href="<?= e(url("/admin/users/{$id}/edit")) ?>" aria-label="Editar a <?= e($row['name']) ?>"><?= icon('pencil') ?>Editar</a>
+                        <?= $id === $user['id'] ? '' : action_button("/admin/users/{$id}/delete", 'Eliminar', 'trash', 'Se eliminará la cuenta de ' . $row['name'] . ' con su historial. No se puede deshacer. Si solo quieres impedir su acceso, desactívala.', 'btn-quiet btn-danger') ?>
+                    </div></td>
+                </tr>
+<?php endforeach ?>
+            </tbody>
+        </table>
+        <?= \App\Core\View::partial('partials/pager', ['pagination' => $pagination, 'filters' => $filters, 'path' => '/admin/users']) ?>
+<?php endif ?>
+    </section>
 </div>

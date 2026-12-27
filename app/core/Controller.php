@@ -93,7 +93,7 @@ abstract class Controller
     {
         $submitted = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
         if (!is_string($submitted) || !hash_equals(self::csrfToken(), $submitted)) {
-            throw new HttpException(403, 'La página caducó. Recárgala e inténtalo de nuevo.');
+            throw new HttpException(419, 'La página caducó. Recárgala e inténtalo de nuevo.');
         }
     }
 }

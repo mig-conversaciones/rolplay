@@ -79,3 +79,103 @@ function label(mixed $key): string
 
     return $labels[$key] ?? ($key === '' ? '' : mb_strtoupper(mb_substr($key, 0, 1)) . mb_substr($key, 1));
 }
+
+/**
+ * Une atributos HTML escapados. `true` escribe solo el nombre; `false` y `null` lo omiten.
+ *
+ * @param array<string, mixed> $attributes
+ */
+function attrs(array $attributes): string
+{
+    $html = '';
+    foreach ($attributes as $name => $value) {
+        if ($value === null || $value === false) {
+            continue;
+        }
+        $html .= ' ' . $name . ($value === true ? '' : '="' . e($value) . '"');
+    }
+
+    return $html;
+}
+
+/**
+ * Campo de formulario con etiqueta, ayuda y error asociados.
+ *
+ * Opciones: type (input, textarea, select), value, hint, errors, choices, attrs, id.
+ *
+ * @param array{type?: string, value?: mixed, hint?: string, errors?: array<string, list<string>>, choices?: array<array-key, string>, attrs?: array<string, mixed>, id?: string} $options
+ */
+function field(string $name, string $label, array $options = []): string
+{
+    $type = $options['type'] ?? 'text';
+    $id = $options['id'] ?? str_replace('_', '-', $name);
+    $messages = $options['errors'][$name] ?? [];
+    $hint = $options['hint'] ?? '';
+    $describedBy = trim(($hint === '' ? '' : "{$id}-hint ") . ($messages === [] ? '' : "{$id}-error"));
+    $value = $options['value'] ?? '';
+    $required = ($options['attrs']['required'] ?? false) === true;
+    $attributes = [
+        'id' => $id, 'name' => $name, 'class' => 'input',
+        'aria-invalid' => $messages === [] ? null : 'true',
+        'aria-describedby' => $describedBy === '' ? null : $describedBy,
+        ...($options['attrs'] ?? []),
+    ];
+
+    $control = match ($type) {
+        'textarea' => '<textarea' . attrs($attributes) . '>' . "\n" . e($value) . '</textarea>',
+        'select' => '<select' . attrs($attributes) . '>' . implode('', array_map(
+            static fn(int|string $key, string $text): string => '<option' . attrs(['value' => (string) $key, 'selected' => (string) $key === (string) $value]) . '>' . e($text) . '</option>',
+            array_keys($options['choices'] ?? []),
+            $options['choices'] ?? [],
+        )) . '</select>',
+        'password' => '<div class="input-action"><input' . attrs(['type' => 'password', ...$attributes]) . '>'
+            . '<button type="button" class="btn btn-secondary btn-icon" data-toggle-password="' . e($id) . '" aria-pressed="false" aria-label="Mostrar contraseña">' . icon('eye') . '</button></div>',
+        default => '<input' . attrs(['type' => $type, 'value' => $type === 'file' ? null : (string) $value, ...$attributes]) . '>',
+    };
+
+    return '<div class="field"><label for="' . e($id) . '">' . e($label) . ($required ? '' : ' <span class="hint">(opcional)</span>') . '</label>'
+        . ($hint === '' ? '' : '<p class="hint" id="' . e($id) . '-hint">' . e($hint) . '</p>')
+        . $control
+        . ($messages === [] ? '' : '<p class="error" id="' . e($id) . '-error">' . e(implode(' ', $messages)) . '</p>')
+        . '</div>';
+}
+
+/** Barra de porcentaje. Su color acompaña al número, que siempre se muestra como texto. */
+function meter(mixed $percent, string $label): string
+{
+    $value = max(0, min(100, (float) $percent));
+    $class = match (true) {
+        $value >= 70 => '',
+        $value >= 40 => ' is-warn',
+        default => ' is-bad',
+    };
+
+    return '<progress class="meter' . $class . '" max="100" value="' . e(round($value, 1)) . '" aria-label="' . e($label) . '"></progress>';
+}
+
+/** Puntaje sobre 100 con coma decimal, o una raya si aún no hay datos. */
+function percent(mixed $value): string
+{
+    return $value === null || $value === '' ? '—' : rtrim(rtrim(number_format((float) $value, 1, ',', '.'), '0'), ',');
+}
+
+function badge(string $text, string $tone = ''): string
+{
+    return '<span class="badge' . ($tone === '' ? '' : ' is-' . e($tone)) . '">' . e($text) . '</span>';
+}
+
+/**
+ * Botón que envía una acción por POST y pide confirmación si recibe un mensaje.
+ *
+ * @param array<string, scalar|null> $fields
+ */
+function action_button(string $path, string $text, string $icon, string $confirm = '', string $class = 'btn-quiet', array $fields = []): string
+{
+    $hidden = '';
+    foreach ($fields as $name => $value) {
+        $hidden .= '<input type="hidden" name="' . e($name) . '" value="' . e($value) . '">';
+    }
+
+    return '<form method="post" action="' . e(url($path)) . '"' . attrs(['data-confirm' => $confirm === '' ? null : $confirm, 'data-confirm-action' => $confirm === '' ? null : $text]) . '>'
+        . csrf_field() . $hidden . '<button class="btn ' . e($class) . '">' . icon($icon) . e($text) . '</button></form>';
+}

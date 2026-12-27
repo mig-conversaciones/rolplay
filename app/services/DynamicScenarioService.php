@@ -644,7 +644,7 @@ final class DynamicScenarioService
     private function programSector(array $program): string
     {
         $sector = trim((string) ($program['sector'] ?? 'servicios'));
-        return $sector !== '' ? $sector : 'servicios';
+        return $sector !== '' ? mb_strtolower(label($sector)) : 'servicios';
     }
 
     private function pickVariant(string $slot, string $signature, array $variants): string

@@ -1,0 +1,17 @@
+{
+  "name": "rolplay-edu",
+  "private": true,
+  "type": "module",
+  "description": "Compila los estilos y recursos de la plataforma, la landing y la versión offline.",
+  "scripts": {
+    "build": "node scripts/build-assets.mjs",
+    "watch": "tailwindcss -i resources/css/app.css -o public/assets/css/app.css --watch"
+  },
+  "devDependencies": {
+    "@fontsource-variable/outfit": "^6.0.0",
+    "@tailwindcss/cli": "^4.3.5",
+    "lucide-static": "^1.96.0",
+    "pdfjs-dist": "^6.5.438",
+    "tailwindcss": "^4.3.5"
+  }
+}

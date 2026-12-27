@@ -112,6 +112,9 @@ final class ReportService
         defined('K_PATH_FONTS') || define('K_PATH_FONTS', str_replace('\\', '/', dirname(__DIR__, 2)) . '/resources/fonts/pdf/');
         defined('K_TCPDF_EXTERNAL_CONFIG') || define('K_TCPDF_EXTERNAL_CONFIG', true);
         defined('PDF_FONT_NAME_MAIN') || define('PDF_FONT_NAME_MAIN', 'roboto');
+        // Sin esto, TCPDF solo admite la carpeta desde la que se sirve la web y termina la petición con su propio mensaje.
+        defined('K_ALLOWED_PATHS') || define('K_ALLOWED_PATHS', [str_replace('\\', '/', dirname(__DIR__, 2)) . '/']);
+        defined('K_TCPDF_THROW_EXCEPTION_ERROR') || define('K_TCPDF_THROW_EXCEPTION_ERROR', true);
 
         $pdf = new TCPDF('P', 'mm', 'A4', true, 'UTF-8', false);
         $pdf->setCreator('RolPlay EDU');
