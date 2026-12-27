@@ -1,84 +1,82 @@
 <!DOCTYPE html>
-<html lang="es">
-
+<html lang="es-CO">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Créditos | RolPlay EDU</title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;700&display=swap" rel="stylesheet">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="assets/css/styles.css">
-    <link rel="icon" href="assets/img/logo.png" type="image/x-icon">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Créditos | RolPlay EDU</title>
+<meta name="description" content="Personas, institución y tecnologías que hacen posible RolPlay EDU.">
+<link rel="canonical" href="https://roleplayedu.com/credits.html">
+<meta name="theme-color" content="#f5f8f9">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_CO">
+<meta property="og:site_name" content="RolPlay EDU">
+<meta property="og:title" content="Créditos | RolPlay EDU">
+<meta property="og:description" content="Personas, institución y tecnologías que hacen posible RolPlay EDU.">
+<meta property="og:url" content="https://roleplayedu.com/credits.html">
+<meta property="og:image" content="https://roleplayedu.com/assets/images/compartir.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="RolPlay EDU: practica la realidad sin arriesgar tu futuro">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/images/favicon.png" type="image/png">
+<link rel="preload" href="assets/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/css/landing.css?v=aa4bb51e">
 </head>
-
-<body class="bg-[#e0e5ec] text-gray-700 font-['Outfit'] min-h-screen flex flex-col">
-
-    <nav class="w-full px-6 py-4 neu-nav">
-        <div class="max-w-7xl mx-auto flex justify-between items-center">
-            <a href="index.html" class="flex items-center space-x-3">
-                <img src="assets/img/logo.png" alt="RolPlay EDU Logo" class="h-10 w-auto">
-                <span class="text-xl font-bold tracking-tight text-gray-700">RolPlay <span
-                        class="text-green-600">EDU</span></span>
-            </a>
-            <a href="index.html" class="neu-btn-primary px-4 py-2 rounded-full text-xs font-bold">Volver al Inicio</a>
-        </div>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<header class="site-head">
+  <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 px-4 py-2">
+    <a class="brand" href="./"><img src="assets/images/mark.webp" width="40" height="37" alt="">RolPlay EDU</a>
+    <nav class="flex items-center gap-1" aria-label="Principal">
+      <a class="nav-link max-sm:hidden" href="./#opciones">Cómo usarlo</a>
+      <a class="nav-link max-sm:hidden" href="manual_app.html">Manual</a>
+      <a class="btn" href="online/">Entrar</a>
     </nav>
-
-    <main class="flex-grow container mx-auto px-6 py-12 max-w-4xl">
-        <h1 class="text-4xl font-bold mb-8 text-center text-neu-emboss">Créditos del Proyecto</h1>
-
-        <div class="grid md:grid-cols-2 gap-8">
-
-            <!-- Institución -->
-            <div class="neu-flat p-8 rounded-3xl text-center">
-                <img src="assets/img/sena.png" alt="SENA Logo" class="h-24 mx-auto mb-6 opacity-80 mix-blend-multiply">
-                <h2 class="text-xl font-bold text-gray-800">SENA - Regional Valle</h2>
-                <p class="text-gray-500 mt-2">Centro Agropecuario de Buga</p>
-                <p class="text-sm text-gray-400 mt-4">Este proyecto es un Producto Técnico Pedagógico desarrollado para
-                    fortalecer la Formación Profesional Integral.</p>
-            </div>
-
-            <!-- Autor -->
-            <div class="neu-flat p-8 rounded-3xl text-center flex flex-col items-center justify-center">
-                <div class="w-24 h-24 rounded-full neu-convex flex items-center justify-center mb-4 text-green-600">
-                    <i class="fa-solid fa-user-tie text-4xl"></i>
-                </div>
-                <h2 class="text-xl font-bold text-gray-800">Migdonio Dediego Jaramillo</h2>
-                <p class="text-green-600 font-medium">Instructor Líder & Desarrollador</p>
-
-                <div class="flex space-x-4 mt-6">
-                    <a href="https://github.com/mig-conversaciones/" target="_blank"
-                        class="neu-icon-btn w-12 h-12 text-gray-600 hover:text-green-600 bg-gray-200">
-                        <i class="fa-brands fa-github text-xl"></i>
-                    </a>
-                    <a href="https://www.linkedin.com/in/migdejar/" target="_blank"
-                        class="neu-icon-btn w-12 h-12 text-gray-600 hover:text-green-600 bg-gray-200">
-                        <i class="fa-brands fa-linkedin text-xl"></i>
-                    </a>
-                </div>
-            </div>
-
-            <!-- Recursos -->
-            <div class="col-span-1 md:col-span-2 neu-concave p-8 rounded-3xl mt-4">
-                <h3 class="text-lg font-bold text-gray-700 mb-4">Tecnologías y Recursos</h3>
-                <div class="flex flex-wrap gap-4">
-                    <span class="px-4 py-2 rounded-full neu-flat text-sm font-medium text-gray-600">HTML5</span>
-                    <span class="px-4 py-2 rounded-full neu-flat text-sm font-medium text-gray-600">Tailwind CSS</span>
-                    <span class="px-4 py-2 rounded-full neu-flat text-sm font-medium text-gray-600">Alpine.js</span>
-                    <span class="px-4 py-2 rounded-full neu-flat text-sm font-medium text-gray-600">HTMX</span>
-                    <span class="px-4 py-2 rounded-full neu-flat text-sm font-medium text-gray-600">Puter.js (IA)</span>
-                    <span class="px-4 py-2 rounded-full neu-flat text-sm font-medium text-gray-600">FontAwesome</span>
-                </div>
-            </div>
-
-        </div>
-    </main>
-
-    <footer class="text-center py-8 text-gray-400 text-sm">
-        &copy; 2026 RolPlay EDU
-    </footer>
+  </div>
+</header>
+<main id="contenido" tabindex="-1">
+<article class="prose mx-auto px-4 py-12">
+  <h1>Créditos</h1>
+  <h2>SENA, Regional Valle</h2>
+  <p>Producto Técnico Pedagógico del Centro Agropecuario de Buga, creado para fortalecer la Formación Profesional Integral.</p>
+  <h2>Migdonio Dediego Jaramillo</h2>
+  <p>Instructor líder y desarrollador.</p>
+  <h2>Tecnologías y recursos</h2>
+  <ul>
+    <li>PHP y MySQL</li>
+    <li>Tailwind CSS (licencia MIT)</li>
+    <li>Tipografía Outfit (SIL Open Font License)</li>
+    <li>Iconos Lucide (licencia ISC)</li>
+    <li>TCPDF y PDF.js para los documentos PDF</li>
+    <li>Puter.js para las actividades con inteligencia artificial</li>
+  </ul>
+</article>
+</main>
+<footer class="site-foot border-t border-line bg-surface">
+  <div class="mx-auto grid max-w-6xl gap-8 px-4 py-10 md:grid-cols-[2fr_1fr_1fr]">
+    <div class="flex items-start gap-4">
+      <img src="assets/images/sena.webp" width="56" height="55" alt="SENA" loading="lazy">
+      <p>Producto Técnico Pedagógico<br><span class="text-muted">Centro Agropecuario de Buga, Regional Valle<br>Instructor: Migdonio Dediego</span></p>
+    </div>
+    <nav aria-label="Usar RolPlay EDU">
+      <ul class="foot-list">
+        <li><a href="online/">Plataforma en línea</a></li>
+        <li><a href="offline/">Practicar sin cuenta</a></li>
+        <li><a href="assets/offline.zip" download="rolplay-edu-offline.zip">Descargar versión offline</a></li>
+        <li><a href="manual_app.html">Manual de uso</a></li>
+      </ul>
+    </nav>
+    <nav aria-label="Información">
+      <ul class="foot-list">
+        <li><a href="terms.html">Términos de uso</a></li>
+        <li><a href="privacy.html">Privacidad</a></li>
+        <li><a href="credits.html">Créditos</a></li>
+        <li><a href="https://github.com/mig-conversaciones/" rel="noopener">GitHub</a></li>
+        <li><a href="https://www.linkedin.com/in/migdejar/" rel="noopener">LinkedIn</a></li>
+      </ul>
+    </nav>
+  </div>
+</footer>
 
 </body>
-
 </html>

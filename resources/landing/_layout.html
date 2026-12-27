@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<link rel="canonical" href="https://roleplayedu.com/{{path}}">
+<meta name="theme-color" content="#f5f8f9">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_CO">
+<meta property="og:site_name" content="RolPlay EDU">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:url" content="https://roleplayedu.com/{{path}}">
+<meta property="og:image" content="https://roleplayedu.com/assets/images/compartir.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="RolPlay EDU: practica la realidad sin arriesgar tu futuro">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/images/favicon.png" type="image/png">
+<link rel="preload" href="assets/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/css/landing.css?v={{version}}">
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<header class="site-head">
+  <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 px-4 py-2">
+    <a class="brand" href="./"><img src="assets/images/mark.webp" width="40" height="37" alt="">RolPlay EDU</a>
+    <nav class="flex items-center gap-1" aria-label="Principal">
+      <a class="nav-link max-sm:hidden" href="./#opciones">Cómo usarlo</a>
+      <a class="nav-link max-sm:hidden" href="manual_app.html"{{manualCurrent}}>Manual</a>
+      <a class="btn" href="online/">Entrar</a>
+    </nav>
+  </div>
+</header>
+<main id="contenido" tabindex="-1">
+{{content}}
+</main>
+<footer class="site-foot border-t border-line bg-surface">
+  <div class="mx-auto grid max-w-6xl gap-8 px-4 py-10 md:grid-cols-[2fr_1fr_1fr]">
+    <div class="flex items-start gap-4">
+      <img src="assets/images/sena.webp" width="56" height="55" alt="SENA" loading="lazy">
+      <p>Producto Técnico Pedagógico<br><span class="text-muted">Centro Agropecuario de Buga, Regional Valle<br>Instructor: Migdonio Dediego</span></p>
+    </div>
+    <nav aria-label="Usar RolPlay EDU">
+      <ul class="foot-list">
+        <li><a href="online/">Plataforma en línea</a></li>
+        <li><a href="offline/">Practicar sin cuenta</a></li>
+        <li><a href="assets/offline.zip" download="rolplay-edu-offline.zip">Descargar versión offline</a></li>
+        <li><a href="manual_app.html">Manual de uso</a></li>
+      </ul>
+    </nav>
+    <nav aria-label="Información">
+      <ul class="foot-list">
+        <li><a href="terms.html">Términos de uso</a></li>
+        <li><a href="privacy.html">Privacidad</a></li>
+        <li><a href="credits.html">Créditos</a></li>
+        <li><a href="https://github.com/mig-conversaciones/" rel="noopener">GitHub</a></li>
+        <li><a href="https://www.linkedin.com/in/migdejar/" rel="noopener">LinkedIn</a></li>
+      </ul>
+    </nav>
+  </div>
+</footer>
+{{scripts}}
+</body>
+</html>

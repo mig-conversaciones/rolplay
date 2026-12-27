@@ -3,7 +3,8 @@
  * El resultado se versiona: el servidor no necesita Node.
  */
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -42,7 +43,6 @@ for (const { css, out } of targets) {
   copy('node_modules/@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2', `${out}/fonts/outfit.woff2`);
   for (const image of ['logo.webp', 'mark.webp', 'favicon.png', 'sena.webp']) copy(`resources/images/${image}`, `${out}/images/${image}`);
   copy('resources/images/icons.svg', `${out}/icons.svg`);
-  if (!existsSync(at(css))) continue;
   const name = css.split('/').pop();
   const run = spawnSync(process.execPath, [at('node_modules/@tailwindcss/cli/dist/index.mjs'), '-i', at(css), '-o', at(out, 'css', name), '--minify'], { cwd: root, stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8' });
   if (run.status !== 0) {
@@ -55,3 +55,27 @@ for (const { css, out } of targets) {
 copy('node_modules/pdfjs-dist/legacy/build/pdf.min.mjs', 'public/assets/js/vendor/pdf.min.js');
 copy('node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs', 'public/assets/js/vendor/pdf.worker.min.js');
 console.log(`Iconos: ${Object.keys(ICONS).length}`);
+
+// Páginas de la landing: cada archivo de resources/landing empieza con un comentario que trae sus datos.
+const hash = (file) => createHash('sha256').update(readFileSync(at(file))).digest('hex').slice(0, 8);
+const layout = readFileSync(at('resources/landing/_layout.html'), 'utf8');
+const zip = at('landing/assets/offline.zip');
+const zipSize = existsSync(zip) ? `Pesa ${(statSync(zip).size / 1024 ** 2).toFixed(1).replace('.', ',')} MB` : '';
+for (const file of readdirSync(at('resources/landing')).filter((name) => name.endsWith('.html') && !name.startsWith('_'))) {
+  const source = readFileSync(at('resources/landing', file), 'utf8');
+  const [, header, content] = source.match(/^<!--\r?\n([\s\S]*?)\r?\n-->\r?\n([\s\S]*)$/);
+  const meta = Object.fromEntries(header.split(/\r?\n/).map((line) => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1).trim()]));
+  const values = {
+    ...meta,
+    content: content.trim(),
+    zipSize,
+    path: file === 'index.html' ? '' : file,
+    version: hash('landing/assets/css/landing.css'),
+    manualCurrent: file === 'manual_app.html' ? ' aria-current="page"' : '',
+    scripts: meta.scripts ? `<script defer src="assets/js/${meta.scripts}?v=${hash(`landing/assets/js/${meta.scripts}`)}"></script>` : '',
+  };
+  let html = layout;
+  for (let pass = 0; pass < 2; pass++) html = html.replace(/\{\{(\w+)\}\}/g, (_, key) => values[key]);
+  if (html.includes('undefined')) throw new Error(`Falta un dato en resources/landing/${file}`);
+  writeFileSync(at('landing', file), html);
+}

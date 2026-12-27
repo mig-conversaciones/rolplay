@@ -1,0 +1,70 @@
+<!--
+title: RolPlay EDU | Practica decisiones de trabajo
+description: Simulador de situaciones laborales del SENA para practicar comunicación, liderazgo, trabajo en equipo y toma de decisiones. En línea o sin conexión.
+scripts: demo.js
+-->
+<section class="mx-auto grid max-w-6xl items-center gap-10 px-4 py-12 lg:grid-cols-[1fr_1.05fr] lg:gap-14 lg:py-20">
+  <div class="grid gap-6">
+    <h1 class="hero-title">Practica la realidad <span>sin arriesgar tu futuro</span></h1>
+    <p class="max-w-[48ch] text-lg text-muted">Enfrenta situaciones de trabajo, decide y mira qué pasa. Entrena tu comunicación, tu liderazgo y tu criterio antes de que un error cueste de verdad.</p>
+    <div class="row">
+      <a class="btn btn-large" href="online/">Entrar a la plataforma</a>
+      <a class="btn btn-large btn-secondary" href="offline/">Practicar sin cuenta</a>
+    </div>
+  </div>
+  <section class="card" id="demo" aria-labelledby="demo-titulo">
+    <h2 id="demo-titulo">Toma una decisión difícil</h2>
+    <p class="situation mt-3">Un cliente llega furioso: su pedido lleva cuatro días de retraso y hay más personas en la fila. Te habla cada vez más fuerte.</p>
+    <p class="mt-4 font-semibold text-navy" id="demo-pregunta">¿Qué haces?</p>
+    <div class="options mt-3" role="group" aria-labelledby="demo-pregunta">
+      <button class="option" type="button" aria-pressed="false"><span class="option-key" aria-hidden="true">A</span><span>Le explicas que el retraso es culpa de la transportadora.</span></button>
+      <button class="option" type="button" aria-pressed="false"><span class="option-key" aria-hidden="true">B</span><span>Lo escuchas, reconoces el retraso y le propones revisar el pedido juntos.</span></button>
+      <button class="option" type="button" aria-pressed="false"><span class="option-key" aria-hidden="true">C</span><span>Le ofreces un descuento para que baje la voz.</span></button>
+    </div>
+    <div id="demo-resultado" class="mt-4" aria-live="polite"></div>
+    <noscript><p class="notice mt-4">Activa JavaScript para ver qué pasa con cada decisión.</p></noscript>
+  </section>
+</section>
+
+<section class="border-y border-line bg-surface">
+  <div class="mx-auto max-w-6xl px-4 py-14">
+    <h2 class="section-title">No es un curso más. Es tu laboratorio de errores.</h2>
+    <div class="mt-8 grid gap-8 md:grid-cols-3">
+      <div><h3>Falla tranquilo</h3><p class="mt-2 text-muted">En el trabajo, un error puede costarte un cliente. Aquí te cuesta puntos y te enseña por qué era mala idea.</p></div>
+      <div><h3>Entiende cada decisión</h3><p class="mt-2 text-muted">Después de elegir ves la consecuencia y qué alternativa funcionaba mejor. Al terminar, tu resultado por competencia.</p></div>
+      <div><h3>Practica sin internet</h3><p class="mt-2 text-muted">La versión offline trae casos de Salud, Comercio y Servicios, Industria y Agroambiental. Tu progreso se guarda en tu dispositivo.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="mx-auto max-w-6xl px-4 py-14" id="opciones">
+  <h2 class="section-title">Elige cómo practicar</h2>
+  <div class="mt-8 grid gap-6 lg:grid-cols-3">
+    <article class="card choice">
+      <h3>Plataforma en línea</h3>
+      <p>Para tu ficha. Tu instructor asigna rutas y sigue tu avance; tú guardas historial, logros y puntajes.</p>
+      <p class="text-muted">Necesitas una cuenta.</p>
+      <a class="btn" href="online/">Entrar a la plataforma</a>
+    </article>
+    <article class="card choice">
+      <h3>Practicar sin cuenta</h3>
+      <p>Abre el simulador en el navegador, elige tu sector y empieza. Nadie más ve tus resultados.</p>
+      <p class="text-muted">Tras la primera visita, también abre sin conexión.</p>
+      <a class="btn btn-secondary" href="offline/">Abrir el simulador</a>
+    </article>
+    <article class="card choice">
+      <h3>Descargar versión offline</h3>
+      <p>El mismo simulador en un archivo, para copiarlo a los equipos de un ambiente sin internet.</p>
+      <p class="text-muted">Descomprime el ZIP y abre <strong>index.html</strong>. {{zipSize}}.</p>
+      <a class="btn btn-secondary" href="assets/offline.zip" download="rolplay-edu-offline.zip">Descargar ZIP</a>
+    </article>
+  </div>
+</section>
+
+<section class="mx-auto max-w-4xl px-4 pb-16">
+  <h2 class="section-title">Mira la presentación</h2>
+  <video class="mt-6 aspect-video h-auto w-full rounded-2xl bg-navy" controls playsinline loading="lazy" preload="none" width="1280" height="720" poster="assets/images/video.webp" aria-label="Presentación de RolPlay EDU">
+    <source src="assets/bienvenido.mp4" type="video/mp4">
+    <a href="assets/bienvenido.mp4">Descargar el video</a>
+  </video>
+</section>
