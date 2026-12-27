@@ -5,244 +5,233 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Database;
-use App\Models\Achievement;
+use App\Core\HttpException;
+use App\Core\UserMessageException;
 use App\Models\Decision;
 use App\Models\GameSession;
 use App\Models\Program;
 use App\Models\ProgramSoftSkill;
 
+/** Simulaciones de tres etapas creadas a partir de un programa de formación. */
 final class DynamicSessionFlowService
 {
+    private const int LAST_STAGE = 3;
+
     public function __construct(
-        private readonly Program $programModel = new Program(),
-        private readonly ProgramSoftSkill $softSkillModel = new ProgramSoftSkill(),
-        private readonly GameSession $sessionModel = new GameSession(),
-        private readonly Decision $decisionModel = new Decision(),
-        private readonly DynamicScenarioService $dynamicScenarioService = new DynamicScenarioService(),
-    ) {
-    }
+        private readonly Program $programs = new Program(),
+        private readonly ProgramSoftSkill $softSkills = new ProgramSoftSkill(),
+        private readonly GameSession $sessions = new GameSession(),
+        private readonly Decision $decisions = new Decision(),
+        private readonly DynamicScenarioService $scenarios = new DynamicScenarioService(),
+        private readonly ScenarioPlayService $play = new ScenarioPlayService(),
+        private readonly SessionCompletionService $completion = new SessionCompletionService(),
+    ) {}
 
     public function startSession(int $userId, int $programId): int
     {
-        $program = $this->programModel->findById($programId);
-        if (!$program) {
-            throw new \RuntimeException('Programa no encontrado');
+        $program = $this->programs->findById($programId) ?? throw new HttpException(404, 'No encontramos este programa.');
+        $skills = $this->softSkills->getByProgramId($programId);
+        if ($skills === []) {
+            throw new UserMessageException('Este programa aún no tiene habilidades identificadas. Avísale a tu instructor.');
         }
 
-        $softSkills = $this->softSkillModel->getByProgramId($programId);
-        if ($softSkills === []) {
-            throw new \RuntimeException('Este programa aun no tiene soft skills identificadas. Contacta al instructor.');
-        }
+        $stage = DynamicScenarioService::shuffleOptions($this->scenarios->generateStage1($program, $skills));
 
-        $stage1 = $this->dynamicScenarioService->generateStage1($program, $softSkills);
-
-        return $this->sessionModel->create([
+        return $this->sessions->create([
             'user_id' => $userId,
-            'scenario_id' => null,
             'program_id' => $programId,
             'is_dynamic' => true,
             'current_stage' => 1,
-            'stage1_json' => json_encode($stage1),
-            'stage2_json' => null,
-            'stage3_json' => null,
-            'status' => 'in_progress',
-            'scores_json' => json_encode([]),
+            'stage1_json' => json_encode($stage, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
         ]);
     }
 
+    /** @return array<string, mixed>|null */
     public function loadPlayData(int $userId, int $sessionId): ?array
     {
-        $session = $this->sessionModel->findByIdForUser($sessionId, $userId);
-        if (!$session || !($session['is_dynamic'] ?? false)) {
+        $session = $this->sessions->findByIdForUser($sessionId, $userId);
+        if ($session === null || !(bool) $session['is_dynamic']) {
             return null;
         }
 
-        $currentStage = (int) ($session['current_stage'] ?? 1);
-        $stageContent = match ($currentStage) {
-            1 => json_decode((string) $session['stage1_json'], true),
-            2 => json_decode((string) $session['stage2_json'], true),
-            3 => json_decode((string) $session['stage3_json'], true),
-            default => null,
-        };
-
-        if (!is_array($stageContent)) {
+        $stage = (int) $session['current_stage'];
+        $content = $this->stage($session, $stage);
+        if ($content === []) {
             return null;
         }
 
-        $programId = (int) ($session['program_id'] ?? 0);
-
-        return [
-            'session' => $session,
-            'currentStage' => $currentStage,
-            'stageContent' => $stageContent,
-            'previousDecisions' => $this->decisionModel->listBySession($sessionId),
-            'program' => $this->programModel->findById($programId) ?? [],
-            'softSkills' => array_slice($this->softSkillModel->getByProgramId($programId), 0, 5),
-        ];
-    }
-
-    public function submitDecision(int $userId, int $sessionId, int $chosenOption, ?array $generatedStagePayload): array
-    {
-        $session = $this->sessionModel->findByIdForUser($sessionId, $userId);
-        if (!$session || !($session['is_dynamic'] ?? false)) {
-            throw new \RuntimeException('Sesion no encontrada');
-        }
-
-        $currentStage = (int) ($session['current_stage'] ?? 1);
-        $stageContent = json_decode((string) $session["stage{$currentStage}_json"], true);
-        $chosenOptionData = $stageContent['options'][$chosenOption] ?? null;
-        if (!is_array($chosenOptionData)) {
-            throw new \RuntimeException('Opcion no encontrada en el contenido');
-        }
-
-        $scores = $chosenOptionData['scores'] ?? [];
-
-        $this->decisionModel->create([
-            'session_id' => $sessionId,
-            'stage' => $currentStage,
-            'step_number' => $currentStage,
-            'option_chosen' => $chosenOption,
-            'scores_impact' => json_encode($scores),
-            'feedback_type' => 'neutral',
-        ]);
-
-        $currentScores = json_decode((string) ($session['scores_json'] ?? '{}'), true) ?? [];
-        foreach ($scores as $skillName => $points) {
-            $currentScores[$skillName] = ($currentScores[$skillName] ?? 0) + $points;
-        }
-        $this->sessionModel->updateScores($sessionId, $currentScores);
-
-        if ($currentStage < 3) {
-            return $this->advanceToNextStage($session, $currentStage, $chosenOption, $generatedStagePayload, $currentScores);
-        }
-
-        return $this->completeSession($userId, $sessionId, $session, $currentScores);
-    }
-
-    public function loadResultsData(int $userId, int $sessionId): ?array
-    {
-        $session = $this->sessionModel->findByIdForUser($sessionId, $userId);
-        if (!$session || $session['status'] !== 'completed') {
-            return null;
-        }
-
-        $stage3Content = json_decode((string) $session['stage3_json'], true);
-
-        $query = "
-            SELECT a.*, ua.unlocked_at
-            FROM achievements a
-            INNER JOIN user_achievements ua ON a.id = ua.achievement_id
-            WHERE ua.user_id = :user_id
-              AND ua.unlocked_at >= DATE_SUB(NOW(), INTERVAL 5 MINUTE)
-            ORDER BY ua.unlocked_at DESC
-        ";
-
-        return [
-            'session' => $session,
-            'decisions' => $this->decisionModel->listBySession($sessionId),
-            'softSkills' => array_slice($this->softSkillModel->getByProgramId((int) $session['program_id']), 0, 5),
-            'finalScores' => json_decode((string) ($session['scores_json'] ?? '{}'), true) ?? [],
-            'overallFeedback' => $stage3Content['overall_feedback'] ?? '',
-            'recentAchievements' => Database::fetchAll($query, ['user_id' => $userId]),
-        ];
-    }
-
-    private function advanceToNextStage(
-        array $session,
-        int $currentStage,
-        int $chosenOption,
-        ?array $generatedStagePayload,
-        array $currentScores
-    ): array {
-        $program = $this->programModel->findById((int) $session['program_id']);
-        $softSkills = array_slice($this->softSkillModel->getByProgramId((int) $session['program_id']), 0, 5);
-        $sessionId = (int) $session['id'];
-
-        if ($currentStage === 1) {
-            $stage1Content = json_decode((string) $session['stage1_json'], true);
-            $stage2 = $this->dynamicScenarioService->normalizeGeneratedStagePayload($generatedStagePayload, 2, $softSkills);
-            $stageSource = $stage2 !== null ? 'puter' : 'backend';
-            if ($stage2 === null) {
-                $stage2 = $this->dynamicScenarioService->generateStage2($stage1Content, $chosenOption, $softSkills, $program ?? []);
-            }
-
-            $this->sessionModel->saveStage($sessionId, 2, $stage2);
-            $this->sessionModel->updateStage($sessionId, 2);
-            $this->logDynamicStageSource($sessionId, 2, $stageSource);
-
-            return [
-                'success' => true,
-                'next_stage' => 2,
-                'stage_source' => $stageSource,
-                'message' => 'Avanzando a Etapa 2...',
+        $programId = (int) $session['program_id'];
+        $history = [];
+        foreach ($this->decisions->listBySession($sessionId) as $decision) {
+            $past = $this->stage($session, (int) $decision['stage']);
+            $history[] = [
+                'stage' => (int) $decision['stage'],
+                'text' => self::situation($past),
+                'choice' => (string) ($past['options'][(int) $decision['option_chosen']]['text'] ?? ''),
             ];
         }
 
-        $stage1Content = json_decode((string) $session['stage1_json'], true);
-        $stage2Content = json_decode((string) $session['stage2_json'], true);
-        $decisionStage1 = $this->decisionModel->getChoiceByStage($sessionId, 1);
-
-        $stage3 = $this->dynamicScenarioService->normalizeGeneratedStagePayload($generatedStagePayload, 3, $softSkills);
-        $stageSource = $stage3 !== null ? 'puter' : 'backend';
-        if ($stage3 === null) {
-            $stage3 = $this->dynamicScenarioService->generateStage3(
-                $stage1Content,
-                $stage2Content,
-                $decisionStage1,
-                $chosenOption,
-                $softSkills,
-                $currentScores,
-                $program ?? []
-            );
-        }
-
-        $this->sessionModel->saveStage($sessionId, 3, $stage3);
-        $this->sessionModel->updateStage($sessionId, 3);
-        $this->logDynamicStageSource($sessionId, 3, $stageSource);
-
         return [
-            'success' => true,
-            'next_stage' => 3,
-            'stage_source' => $stageSource,
-            'message' => 'Avanzando a Etapa Final...',
+            'session' => $session,
+            'currentStage' => $stage,
+            'stageContent' => $content,
+            'history' => $history,
+            'program' => $this->programs->findById($programId) ?? [],
+            'softSkills' => array_slice($this->softSkills->getByProgramId($programId), 0, 5),
         ];
     }
 
-    private function completeSession(int $userId, int $sessionId, array $session, array $currentScores): array
+    /**
+     * @param array<string, mixed>|null $generated Textos de la siguiente etapa creados en el navegador
+     * @return array<string, mixed>
+     */
+    public function submitDecision(int $userId, int $sessionId, int $stage, int $option, ?array $generated): array
     {
-        $program = $this->programModel->findById((int) $session['program_id']) ?? [];
-        $softSkills = array_slice($this->softSkillModel->getByProgramId((int) $session['program_id']), 0, 5);
+        $result = Database::transaction(function () use ($userId, $sessionId, $stage, $option, $generated): array {
+            $session = $this->sessions->lockForUser($sessionId, $userId);
+            if ($session === null || !(bool) $session['is_dynamic']) {
+                throw new HttpException(404, 'No encontramos esta simulación.');
+            }
+            if ($session['status'] === 'completed' || $stage !== (int) $session['current_stage']) {
+                throw new HttpException(409, 'Esta decisión ya quedó registrada.');
+            }
 
-        $stage3Content = json_decode((string) $session['stage3_json'], true);
-        if (!is_array($stage3Content)) {
-            $stage3Content = [];
-        }
-        if (empty($stage3Content['overall_feedback'])) {
-            $stage3Content['overall_feedback'] = $this->dynamicScenarioService->buildOverallFeedback($program, $softSkills, $currentScores);
-        }
+            $options = $this->stage($session, $stage)['options'] ?? [];
+            $chosen = $options[$option] ?? throw new HttpException(422, 'Elige una de las opciones disponibles.');
+            $type = ScoreCalculator::feedbackType($options, $option);
+            $this->decisions->create([
+                'session_id' => $sessionId,
+                'stage' => $stage,
+                'step_number' => $stage,
+                'option_chosen' => $option,
+                'scores_impact' => $chosen['scores'],
+                'feedback_type' => $type,
+            ]);
 
-        $this->sessionModel->saveStage($sessionId, 3, $stage3Content);
-        $this->sessionModel->complete($sessionId);
+            $scores = ScoreCalculator::add($session['scores'], $chosen['scores']);
+            $this->sessions->saveProgress($sessionId, $scores, $stage, round($stage / self::LAST_STAGE * 100, 2));
 
-        $achievementModel = new Achievement();
-        $newUnlocks = $achievementModel->checkAndUnlockAchievements($userId);
+            $programId = (int) $session['program_id'];
+            $program = $this->programs->findById($programId) ?? [];
+            $skills = array_slice($this->softSkills->getByProgramId($programId), 0, 5);
+            $source = null;
+            if ($stage < self::LAST_STAGE) {
+                $source = $this->saveNextStage($session, $stage, $option, $generated, $scores, $program, $skills);
+            } else {
+                $final = $this->stage($session, self::LAST_STAGE);
+                // El resumen final siempre se calcula con el puntaje real, no con texto enviado por el navegador.
+                $final['overall_feedback'] = $this->scenarios->buildOverallFeedback($program, $skills, $scores);
+                $this->sessions->saveStage($sessionId, self::LAST_STAGE, $final);
+            }
+
+            return [
+                'source' => $source,
+                'feedback' => [
+                    'type' => $type,
+                    'label' => label($type),
+                    'text' => self::feedbackText($chosen, $type),
+                    'better' => $type === 'good' ? null : $options[ScoreCalculator::bestOption($options)]['text'],
+                ],
+            ];
+        });
+
+        $completed = $stage === self::LAST_STAGE;
+        $unlocked = $completed ? $this->completion->complete($userId, $sessionId, $this->answers($userId, $sessionId)) : [];
 
         return [
             'success' => true,
-            'completed' => true,
-            'message' => 'Escenario completado',
-            'achievements_unlocked' => count($newUnlocks),
-            'new_achievements' => $newUnlocks,
+            'completed' => $completed,
+            'next_stage' => $completed ? null : $stage + 1,
+            'stage_source' => $result['source'],
+            'feedback' => $result['feedback'],
+            'achievements' => array_map(static fn(array $a): array => ['name' => $a['name'], 'points' => (int) $a['points']], $unlocked),
         ];
     }
 
-    private function logDynamicStageSource(int $sessionId, int $stage, string $source): void
+    /**
+     * @param array<string, mixed> $session
+     * @param list<array<string, mixed>> $decisions
+     * @return array{trail: list<array<string, mixed>>, skills: array<string, float>, closing: string}
+     */
+    public function review(array $session, array $decisions): array
     {
-        error_log(json_encode([
-            'event' => 'dynamic_stage_generated',
-            'session_id' => $sessionId,
-            'stage' => $stage,
-            'source' => $source,
-        ], JSON_UNESCAPED_UNICODE));
+        $steps = array_map(fn(int $n): array => [
+            'text' => self::situation($this->stage($session, $n)),
+            'options' => $this->stage($session, $n)['options'] ?? [],
+        ], [1, 2, 3]);
+
+        return [
+            'trail' => $this->play->trail($steps, $decisions, self::feedbackText(...)),
+            'skills' => ScoreCalculator::percentBySkill($this->answers((int) $session['user_id'], (int) $session['id'])),
+            'closing' => (string) ($this->stage($session, self::LAST_STAGE)['overall_feedback'] ?? ''),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $session
+     * @param array<string, mixed>|null $generated
+     * @param array<string, int> $scores
+     * @param array<string, mixed> $program
+     * @param list<array<string, mixed>> $skills
+     */
+    private function saveNextStage(array $session, int $stage, int $option, ?array $generated, array $scores, array $program, array $skills): string
+    {
+        $next = $stage + 1;
+        $content = $this->scenarios->normalizeGeneratedStagePayload($generated, $next, $skills);
+        $source = $content === null ? 'plantilla' : 'puter';
+        $first = $this->stage($session, 1);
+
+        $content ??= $next === 2
+            ? $this->scenarios->generateStage2($first, $option, $skills, $program)
+            : $this->scenarios->generateStage3($first, $this->stage($session, 2), $this->choice((int) $session['id'], 1), $option, $skills, $scores, $program);
+
+        $this->sessions->saveStage((int) $session['id'], $next, DynamicScenarioService::shuffleOptions($content));
+
+        return $source;
+    }
+
+    private function choice(int $sessionId, int $stage): int
+    {
+        return (int) (array_column($this->decisions->listBySession($sessionId), 'option_chosen', 'stage')[$stage] ?? 0);
+    }
+
+    /** @return list<array{options: list<array<string, mixed>>, chosen: int}> */
+    private function answers(int $userId, int $sessionId): array
+    {
+        $session = $this->sessions->findByIdForUser($sessionId, $userId) ?? [];
+        $answers = [];
+        foreach ($this->decisions->listBySession($sessionId) as $decision) {
+            $options = $this->stage($session, (int) $decision['stage'])['options'] ?? [];
+            if ($options !== []) {
+                $answers[] = ['options' => $options, 'chosen' => (int) $decision['option_chosen']];
+            }
+        }
+
+        return $answers;
+    }
+
+    /**
+     * @param array<string, mixed> $session
+     * @return array<string, mixed>
+     */
+    private function stage(array $session, int $stage): array
+    {
+        $content = json_decode((string) ($session["stage{$stage}_json"] ?? ''), true);
+
+        return is_array($content) ? $content : [];
+    }
+
+    /** @param array<string, mixed> $stage */
+    private static function situation(array $stage): string
+    {
+        return (string) ($stage['situation'] ?? $stage['new_situation'] ?? $stage['final_situation'] ?? '');
+    }
+
+    /** @param array<string, mixed> $option */
+    private static function feedbackText(array $option, string $type): string
+    {
+        $text = trim((string) ($option['feedbackText'] ?? ''));
+
+        return $text !== '' ? $text : (DynamicScenarioService::strategyFeedback((string) ($option['strategy'] ?? '')) ?: label($type));
     }
 }

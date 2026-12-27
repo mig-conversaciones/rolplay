@@ -8,268 +8,134 @@ use App\Core\Model;
 
 final class User extends Model
 {
+    private const string PUBLIC_COLUMNS = 'id, name, email, role, ficha, programa, active, created_at, updated_at';
+    private const array EDITABLE = ['name', 'email', 'role', 'password', 'ficha', 'programa', 'active'];
+
     public function countAll(): int
     {
-        $row = $this->fetchOne('SELECT COUNT(*) AS total FROM users');
-        return (int) ($row['total'] ?? 0);
+        return (int) ($this->fetchOne('SELECT COUNT(*) AS total FROM users')['total'] ?? 0);
     }
 
     public function countByRole(string $role): int
     {
-        $row = $this->fetchOne(
-            'SELECT COUNT(*) AS total FROM users WHERE role = :role',
-            ['role' => $role]
-        );
-
-        return (int) ($row['total'] ?? 0);
+        return (int) ($this->fetchOne('SELECT COUNT(*) AS total FROM users WHERE role = :role', ['role' => $role])['total'] ?? 0);
     }
 
+    /** @return array<string, mixed>|null Incluye el hash de la contraseña: solo para autenticar */
     public function findByEmail(string $email): ?array
     {
-        return $this->fetchOne(
-            'SELECT id, name, email, password, role, ficha, active FROM users WHERE email = :email LIMIT 1',
-            ['email' => $email]
-        );
+        return $this->fetchOne('SELECT id, name, email, password, role, ficha, active FROM users WHERE email = :email', ['email' => $email]);
     }
 
+    /** @return array<string, mixed>|null */
+    public function findById(int $id): ?array
+    {
+        return $this->fetchOne('SELECT ' . self::PUBLIC_COLUMNS . ' FROM users WHERE id = :id', ['id' => $id]);
+    }
+
+    /** @return array<string, mixed>|null Incluye el hash de la contraseña: solo para autenticar */
+    public function findAuthById(int $id): ?array
+    {
+        return $this->fetchOne('SELECT id, password, active FROM users WHERE id = :id', ['id' => $id]);
+    }
+
+    /** @param array<string, mixed> $data */
     public function create(array $data): int
     {
-        $sql = 'INSERT INTO users (name, email, password, role, ficha, active, created_at, updated_at)
-                VALUES (:name, :email, :password, :role, :ficha, 1, NOW(), NOW())';
-
-        $this->query($sql, [
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'password' => $data['password'],
-            'role' => $data['role'] ?? 'aprendiz',
-            'ficha' => $data['ficha'] ?? null,
-        ]);
+        $this->query(
+            'INSERT INTO users (name, email, password, role, ficha, active) VALUES (:name, :email, :password, :role, :ficha, 1)',
+            [
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'password' => $data['password'],
+                'role' => $data['role'] ?? 'aprendiz',
+                'ficha' => ($data['ficha'] ?? '') !== '' ? $data['ficha'] : null,
+            ],
+        );
 
         return (int) $this->db->lastInsertId();
     }
 
-    public function findAll(): array
+    /** @param array<string, mixed> $data Las claves ausentes no se modifican; null vacía el campo */
+    public function update(int $id, array $data): void
     {
-        $sql = 'SELECT id, name, email, role, ficha, programa, active, created_at, updated_at
-                FROM users
-                ORDER BY created_at DESC';
+        $data = array_intersect_key($data, array_flip(self::EDITABLE));
+        if ($data === []) {
+            return;
+        }
 
-        return $this->fetchAll($sql);
+        $assignments = implode(', ', array_map(static fn(string $field): string => "{$field} = :{$field}", array_keys($data)));
+        $this->query("UPDATE users SET {$assignments} WHERE id = :id", [...$data, 'id' => $id]);
     }
 
-    public function paginate(array $filters, int $page = 1, int $perPage = 15): array
+    public function delete(int $id): void
     {
-        $page = max(1, $page);
-        $perPage = max(1, min(100, $perPage));
-        $offset = ($page - 1) * $perPage;
-
-        [$whereSql, $params] = $this->buildUserFilters($filters);
-        $params['limit'] = $perPage;
-        $params['offset'] = $offset;
-
-        $sql = "SELECT id, name, email, role, ficha, programa, active, created_at, updated_at
-                FROM users
-                {$whereSql}
-                ORDER BY created_at DESC, id DESC
-                LIMIT :limit OFFSET :offset";
-
-        return $this->fetchAllWithIntegers($sql, $params, ['limit', 'offset']);
+        $this->query('DELETE FROM users WHERE id = :id', ['id' => $id]);
     }
 
+    /** @return list<int> */
+    public function allIds(): array
+    {
+        return array_map(static fn(array $r): int => (int) $r['id'], $this->fetchAll('SELECT id FROM users ORDER BY id'));
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function listForExport(): array
+    {
+        return $this->fetchAll('SELECT id, name, email, role, ficha, created_at FROM users ORDER BY id');
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function getRecentUsers(int $limit): array
+    {
+        return $this->fetchAll('SELECT id, name, email, role, created_at FROM users ORDER BY created_at DESC, id DESC LIMIT :limit', ['limit' => $limit]);
+    }
+
+    /**
+     * @param array<string, string> $filters
+     * @return list<array<string, mixed>>
+     */
+    public function paginate(array $filters, int $page, int $perPage): array
+    {
+        [$where, $params] = self::filters($filters);
+
+        return $this->fetchAll(
+            'SELECT ' . self::PUBLIC_COLUMNS . " FROM users {$where} ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset",
+            [...$params, 'limit' => $perPage, 'offset' => ($page - 1) * $perPage],
+        );
+    }
+
+    /** @param array<string, string> $filters */
     public function countFiltered(array $filters): int
     {
-        [$whereSql, $params] = $this->buildUserFilters($filters);
-        $row = $this->fetchOne("SELECT COUNT(*) AS total FROM users {$whereSql}", $params);
-        return (int) ($row['total'] ?? 0);
-    }
+        [$where, $params] = self::filters($filters);
 
-    public function paginateLearners(array $filters, int $page = 1, int $perPage = 15): array
-    {
-        $filters['role'] = 'aprendiz';
-        return $this->paginate($filters, $page, $perPage);
-    }
-
-    public function countFilteredLearners(array $filters): int
-    {
-        $filters['role'] = 'aprendiz';
-        return $this->countFiltered($filters);
-    }
-
-    public function findByRole(string $role): array
-    {
-        $sql = 'SELECT id, name, email, role, ficha, programa, active, created_at, updated_at
-                FROM users
-                WHERE role = :role
-                ORDER BY created_at DESC';
-
-        return $this->fetchAll($sql, ['role' => $role]);
-    }
-
-    public function findById(int $id): ?array
-    {
-        $sql = 'SELECT id, name, email, role, ficha, programa, active, created_at, updated_at
-                FROM users
-                WHERE id = :id
-                LIMIT 1';
-
-        return $this->fetchOne($sql, ['id' => $id]);
-    }
-
-    public function findAuthById(int $id): ?array
-    {
-        $sql = 'SELECT id, name, email, password, role, ficha, programa, active, created_at, updated_at
-                FROM users
-                WHERE id = :id
-                LIMIT 1';
-
-        return $this->fetchOne($sql, ['id' => $id]);
-    }
-
-    public function update(int $id, array $data): bool
-    {
-        // Construir dinámicamente la query según los campos proporcionados
-        $fields = [];
-        $params = ['id' => $id];
-
-        if (isset($data['name'])) {
-            $fields[] = 'name = :name';
-            $params['name'] = $data['name'];
-        }
-
-        if (isset($data['email'])) {
-            $fields[] = 'email = :email';
-            $params['email'] = $data['email'];
-        }
-
-        if (isset($data['role'])) {
-            $fields[] = 'role = :role';
-            $params['role'] = $data['role'];
-        }
-
-        if (isset($data['password'])) {
-            $fields[] = 'password = :password';
-            $params['password'] = $data['password'];
-        }
-
-        if (isset($data['ficha'])) {
-            $fields[] = 'ficha = :ficha';
-            $params['ficha'] = $data['ficha'];
-        }
-
-        if (isset($data['programa'])) {
-            $fields[] = 'programa = :programa';
-            $params['programa'] = $data['programa'];
-        }
-
-        if (isset($data['active'])) {
-            $fields[] = 'active = :active';
-            $params['active'] = $data['active'];
-        }
-
-        if (empty($fields)) {
-            return false;
-        }
-
-        $fields[] = 'updated_at = NOW()';
-        $sql = 'UPDATE users SET ' . implode(', ', $fields) . ' WHERE id = :id';
-
-        $this->query($sql, $params);
-
-        return true;
-    }
-
-    public function delete(int $id): bool
-    {
-        $sql = 'DELETE FROM users WHERE id = :id';
-        $this->query($sql, ['id' => $id]);
-
-        return true;
+        return (int) ($this->fetchOne("SELECT COUNT(*) AS total FROM users {$where}", $params)['total'] ?? 0);
     }
 
     /**
-     * Obtiene el conteo de usuarios agrupados por rol
-     *
-     * @return array
+     * @param array<string, string> $filters
+     * @return array{0: string, 1: array<string, string>}
      */
-    public function getUsersByRole(): array
+    private static function filters(array $filters): array
     {
-        $sql = 'SELECT role, COUNT(*) as count
-                FROM users
-                WHERE active = 1
-                GROUP BY role
-                ORDER BY count DESC';
-
-        return $this->fetchAll($sql, []);
-    }
-
-    /**
-     * Obtiene los usuarios más recientes
-     *
-     * @param int $limit Número de usuarios a retornar
-     * @return array
-     */
-    public function getRecentUsers(int $limit = 10): array
-    {
-        $limit = max(1, min(100, $limit));
-        $sql = "SELECT id, name, email, role, created_at
-                FROM users
-                ORDER BY created_at DESC
-                LIMIT {$limit}";
-
-        return $this->fetchAll($sql, []);
-    }
-
-    private function buildUserFilters(array $filters): array
-    {
-        $conditions = [];
-        $params = [];
-
-        $role = trim((string) ($filters['role'] ?? ''));
-        if ($role !== '') {
+        $conditions = $params = [];
+        if (($filters['role'] ?? '') !== '') {
             $conditions[] = 'role = :role';
-            $params['role'] = $role;
+            $params['role'] = $filters['role'];
         }
-
-        $name = trim((string) ($filters['name'] ?? ''));
-        if ($name !== '') {
-            $conditions[] = 'name LIKE :name';
-            $params['name'] = '%' . $name . '%';
+        foreach (['name', 'email', 'ficha'] as $field) {
+            if (($filters[$field] ?? '') !== '') {
+                $conditions[] = "{$field} LIKE :{$field}";
+                $params[$field] = '%' . addcslashes($filters[$field], '%_\\') . '%';
+            }
         }
+        match ($filters['status'] ?? '') {
+            'active' => $conditions[] = 'active = 1',
+            'inactive' => $conditions[] = 'active = 0',
+            default => null,
+        };
 
-        $email = trim((string) ($filters['email'] ?? ''));
-        if ($email !== '') {
-            $conditions[] = 'email LIKE :email';
-            $params['email'] = '%' . $email . '%';
-        }
-
-        $ficha = trim((string) ($filters['ficha'] ?? ''));
-        if ($ficha !== '') {
-            $conditions[] = 'ficha LIKE :ficha';
-            $params['ficha'] = '%' . $ficha . '%';
-        }
-
-        $status = trim((string) ($filters['status'] ?? ''));
-        if ($status === 'active') {
-            $conditions[] = 'active = 1';
-        } elseif ($status === 'inactive') {
-            $conditions[] = 'active = 0';
-        }
-
-        $whereSql = $conditions === [] ? '' : 'WHERE ' . implode(' AND ', $conditions);
-
-        return [$whereSql, $params];
-    }
-
-    private function fetchAllWithIntegers(string $sql, array $params, array $intKeys): array
-    {
-        $stmt = $this->db->prepare($sql);
-
-        foreach ($params as $key => $value) {
-            $type = in_array($key, $intKeys, true) ? \PDO::PARAM_INT : \PDO::PARAM_STR;
-            $stmt->bindValue(':' . $key, $value, $type);
-        }
-
-        $stmt->execute();
-        return $stmt->fetchAll();
+        return [$conditions === [] ? '' : 'WHERE ' . implode(' AND ', $conditions), $params];
     }
 }

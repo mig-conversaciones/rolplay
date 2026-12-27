@@ -1,44 +1,45 @@
 {
     "name": "rolplay-edu/online",
-    "description": "RolPlay EDU - Plataforma Gamificada para el Desarrollo de Competencias Transversales",
+    "description": "RolPlay EDU: plataforma gamificada para el desarrollo de competencias transversales",
     "type": "project",
     "license": "proprietary",
-    "authors": [
-        {
-            "name": "Migdonio Dediego Jaramillo",
-            "email": "cuenta@ejemplo.test"
-        }
-    ],
     "require": {
-        "php": ">=8.1",
-        "firebase/php-jwt": "^6.10",
-        "phpmailer/phpmailer": "^6.9",
-        "tecnickcom/tcpdf": "^6.7",
-        "vlucas/phpdotenv": "^5.6"
+        "php": "^8.5",
+        "ext-fileinfo": "*",
+        "ext-mbstring": "*",
+        "ext-pdo": "*",
+        "ext-pdo_mysql": "*",
+        "tecnickcom/tcpdf": "^7.1"
     },
     "require-dev": {
-        "phpunit/phpunit": "^10.5"
+        "friendsofphp/php-cs-fixer": "^3.90",
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^13.0"
     },
     "autoload": {
         "psr-4": {
-            "App\\": "app/",
-            "App\\Core\\": "app/core/",
             "App\\Controllers\\": "app/controllers/",
+            "App\\Core\\": "app/core/",
             "App\\Models\\": "app/models/",
-            "App\\Services\\": "app/services/",
-            "App\\Middleware\\": "app/middleware/"
+            "App\\Services\\": "app/services/"
+        },
+        "files": ["app/core/helpers.php"]
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/"
         }
     },
     "scripts": {
-        "smoke:release": [
-            "@php scripts/release_smoke_check.php"
-        ]
+        "analyse": "phpstan analyse",
+        "format": "php-cs-fixer fix",
+        "lint": "php-cs-fixer check --diff",
+        "test": "phpunit",
+        "migrate": "@php scripts/migrate.php"
     },
     "config": {
         "optimize-autoloader": true,
         "preferred-install": "dist",
         "sort-packages": true
-    },
-    "minimum-stability": "stable",
-    "prefer-stable": true
+    }
 }

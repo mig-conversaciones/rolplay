@@ -2,21 +2,19 @@
 
 declare(strict_types=1);
 
-// Bootstrap para el entorno de testing - no arranca el servidor HTTP
-define('TESTING', true);
+use App\Core\Env;
 
 $root = dirname(__DIR__);
+require $root . '/vendor/autoload.php';
 
-// Autoload de Composer (incluye las clases de la aplicacion)
-require_once $root . '/vendor/autoload.php';
+error_reporting(E_ALL);
+Env::load(getenv('APP_ENV_FILE') ?: $root . '/.env.testing');
+date_default_timezone_set(Env::get('APP_TIMEZONE', 'America/Bogota'));
 
-// Cargar variables de entorno desde .env (o .env.testing si existe)
-$envFile = file_exists($root . '/.env.testing') ? $root . '/.env.testing' : $root . '/.env';
-\App\Core\Env::load($envFile);
-
-// Simular sesion PHP para tests que usen $_SESSION
-if (session_status() === PHP_SESSION_NONE) {
-    // En CLI no hay cookies reales, usamos sesion en memoria
-    session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'httponly' => true, 'samesite' => 'Strict']);
-    @session_start();
+// Las pruebas escriben datos: nunca deben apuntar a una base real.
+if (!str_ends_with(Env::get('DB_DATABASE'), '_test')) {
+    fwrite(STDERR, "Las pruebas necesitan una base de datos cuyo nombre termine en _test. Copia .env.testing.example como .env.testing.\n");
+    exit(1);
 }
+
+$_SESSION = [];

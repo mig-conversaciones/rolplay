@@ -12,7 +12,65 @@ use RuntimeException;
  */
 final class DynamicScenarioService
 {
-    private const MAX_TRACKED_SKILLS = 5;
+    private const int MAX_TRACKED_SKILLS = 5;
+    private const int MAX_TEXT_LENGTH = 1200;
+
+    /** Mezcla las opciones antes de guardarlas para que la posición no delate la mejor. */
+    public static function shuffleOptions(array $stage): array
+    {
+        shuffle($stage['options']);
+
+        return $stage;
+    }
+
+    /** Explicación de una decisión según la estrategia que representa. */
+    public static function strategyFeedback(string $strategy): string
+    {
+        return match ($strategy) {
+            'collaborative' => 'Reunir a las personas clave alinea expectativas y reparte responsabilidades antes de que el problema crezca.',
+            'structured' => 'Ordenar la información y priorizar da estabilidad. Compártelo pronto con el equipo para que el plan no se quede en el papel.',
+            'decisive' => 'Actúas a tiempo, con responsables claros y un punto de control que permite corregir.',
+            'coaching' => 'Cerrar con retroalimentación concreta convierte lo ocurrido en aprendizaje y deja compromisos claros.',
+            'reactive' => 'Improvisar sin validar impactos ni roles traslada la incertidumbre al equipo y aumenta los errores.',
+            'avoidant' => 'Esperar a que la presión baje deja el problema sin responsable y reduce el margen para corregir.',
+            'defensive' => 'Los mensajes ambiguos y las justificaciones debilitan la confianza y dejan los compromisos sin dueño.',
+            default => '',
+        };
+    }
+
+    /**
+     * Paso adicional para escenarios guardados demasiado cortos.
+     *
+     * @param list<array{soft_skill_name: string, weight: int}> $skills
+     * @param array<string, mixed>|null $generated Textos de la IA: "text" y tres opciones de mejor a peor
+     * @return array{text: string, options: list<array<string, mixed>>}
+     */
+    public function buildExtraStep(int $number, string $title, array $skills, ?array $generated): array
+    {
+        $text = $this->normalizeText($generated['text'] ?? '', '');
+        $options = $text === '' ? [] : $this->normalizeGeneratedOptions($generated['options'] ?? null, $this->extractTrackedSkillNames($skills));
+
+        if ($options === []) {
+            $program = ['title' => $title];
+            $stage1 = $this->generateStage1($program, $skills);
+            $stage = match (true) {
+                $number <= 1 => $stage1,
+                $number === 2 => $this->generateStage2($stage1, 0, $skills, $program),
+                default => $this->generateStage3($stage1, $this->generateStage2($stage1, 0, $skills, $program), 0, 1, $skills, [], $program),
+            };
+            $text = $stage['situation'] ?? $stage['new_situation'] ?? $this->finalSituation($title);
+            $options = $stage['options'];
+        }
+
+        return self::shuffleOptions([
+            'text' => $text,
+            'options' => array_map(static fn(array $o): array => [
+                'text' => $o['text'],
+                'scores' => $o['scores'],
+                'feedbackText' => ($o['feedbackText'] ?? '') !== '' ? $o['feedbackText'] : self::strategyFeedback((string) $o['strategy']),
+            ], $options),
+        ]);
+    }
 
     public function normalizeGeneratedStagePayload(?array $payload, int $stage, array $softSkills): ?array
     {
@@ -32,28 +90,28 @@ final class DynamicScenarioService
 
         if ($stage === 2) {
             return [
-                'title' => $this->normalizeText($payload['title'] ?? '', 'Escalada de la situacion'),
+                'title' => $this->normalizeText($payload['title'] ?? '', 'Escalada de la situación'),
                 'consequence' => $this->normalizeText(
                     $payload['consequence'] ?? '',
-                    'Tu decision inicial genero consecuencias visibles y obliga a reordenar el caso con menos margen de error.'
+                    'Tu decisión inicial generó consecuencias visibles y obliga a reordenar el caso con menos margen de error.'
                 ),
                 'new_situation' => $this->normalizeText(
                     $payload['new_situation'] ?? '',
-                    'La situacion cambia de nuevo y ahora debes responder con claridad, criterio y capacidad de coordinacion.'
+                    'La situación cambia de nuevo y ahora debes responder con claridad, criterio y capacidad de coordinación.'
                 ),
                 'question' => $this->normalizeText(
                     $payload['question'] ?? '',
-                    'Como respondes ante este nuevo punto de tension?'
+                    '¿Cómo respondes ante este nuevo punto de tensión?'
                 ),
                 'options' => $normalizedOptions,
             ];
         }
 
         return [
-            'title' => $this->normalizeText($payload['title'] ?? '', 'Cierre de la simulacion'),
+            'title' => $this->normalizeText($payload['title'] ?? '', 'Cierre de la simulación'),
             'resolution' => $this->normalizeText(
                 $payload['resolution'] ?? '',
-                'El caso entra en su tramo final y tu ultima decision definira si logras un cierre profesional o una salida fragil.'
+                'El caso entra en su tramo final y tu última decisión definirá si logras un cierre profesional o una salida frágil.'
             ),
             'final_situation' => $this->normalizeText(
                 $payload['final_situation'] ?? '',
@@ -61,7 +119,7 @@ final class DynamicScenarioService
             ),
             'question' => $this->normalizeText(
                 $payload['question'] ?? '',
-                'Como haces el cierre final del caso?'
+                '¿Cómo haces el cierre final del caso?'
             ),
             'overall_feedback' => $this->normalizeText($payload['overall_feedback'] ?? '', ''),
             'options' => $normalizedOptions,
@@ -78,21 +136,21 @@ final class DynamicScenarioService
         $sector = $this->programSector($program);
         $skillSummary = $this->humanList($skillNames);
         $contextIntro = $this->pickVariant('stage1-context', $programTitle, [
-            "Estas participando en una practica aplicada del programa {$programTitle}. El escenario ocurre en un entorno del sector {$sector} y observara como respondes ante presion, coordinacion y seguimiento sobre {$skillSummary}.",
-            "Te integras a una simulacion del programa {$programTitle} en un contexto del sector {$sector}. La escena pone a prueba {$skillSummary} mientras debes sostener operacion, criterio y relacion con otras personas.",
-            "Inicias una experiencia inmersiva del programa {$programTitle} dentro del sector {$sector}. El caso fue construido para evaluar {$skillSummary} en una situacion cambiante y con margen de error limitado.",
+            "Estás participando en una práctica aplicada del programa {$programTitle}. El escenario ocurre en un entorno del sector {$sector} y observará cómo respondes ante presión, coordinación y seguimiento sobre {$skillSummary}.",
+            "Te integras a una simulación del programa {$programTitle} en un contexto del sector {$sector}. La escena pone a prueba {$skillSummary} mientras debes sostener operación, criterio y relación con otras personas.",
+            "Inicias una experiencia inmersiva del programa {$programTitle} dentro del sector {$sector}. El caso fue construido para evaluar {$skillSummary} en una situación cambiante y con margen de error limitado.",
         ]);
         $situation = $this->pickVariant('stage1-situation', $programTitle, [
-            'Al iniciar la jornada aparece un quiebre operativo: hay retrasos, mensajes cruzados y prioridades distintas entre las personas involucradas. Debes tomar una primera accion para recuperar control sin perder el foco del servicio y del equipo.',
-            'En los primeros minutos surge una tension inesperada: una entrega critica se desordena, aparecen versiones distintas de la prioridad y el equipo espera una respuesta clara. Tu primera intervencion marcara el tono del resto del caso.',
-            'La actividad arranca con una alerta concreta: se mezclan urgencia, informacion incompleta y expectativas opuestas entre actores clave. Lo que hagas ahora puede estabilizar el entorno o amplificar la friccion.',
+            'Al iniciar la jornada aparece un quiebre operativo: hay retrasos, mensajes cruzados y prioridades distintas entre las personas involucradas. Debes tomar una primera acción para recuperar control sin perder el foco del servicio y del equipo.',
+            'En los primeros minutos surge una tensión inesperada: una entrega crítica se desordena, aparecen versiones distintas de la prioridad y el equipo espera una respuesta clara. Tu primera intervención marcará el tono del resto del caso.',
+            'La actividad arranca con una alerta concreta: se mezclan urgencia, información incompleta y expectativas opuestas entre actores clave. Lo que hagas ahora puede estabilizar el entorno o amplificar la fricción.',
         ]);
 
         return [
-            'title' => 'Simulacion dinamica: ' . $programTitle,
+            'title' => 'Simulación dinámica: ' . $programTitle,
             'context' => $contextIntro,
             'situation' => $situation,
-            'question' => '¿Cual es tu primera accion frente a la situacion?',
+            'question' => '¿Cuál es tu primera acción frente a la situación?',
             'focus_skills' => $focusNames,
             'options' => [
                 $this->buildOption(
@@ -102,13 +160,13 @@ final class DynamicScenarioService
                     $focusNames
                 ),
                 $this->buildOption(
-                    'Ordenas la informacion disponible, priorizas riesgos y defines una secuencia corta de decisiones antes de actuar.',
+                    'Ordenas la información disponible, priorizas riesgos y defines una secuencia corta de decisiones antes de actuar.',
                     'structured',
                     $skillNames,
                     $focusNames
                 ),
                 $this->buildOption(
-                    'Esperas a que la presion baje y dejas la situacion avanzar sin intervenir de inmediato.',
+                    'Esperas a que la presión baje y dejas la situación avanzar sin intervenir de inmediato.',
                     'avoidant',
                     $skillNames,
                     $focusNames
@@ -133,33 +191,33 @@ final class DynamicScenarioService
 
         $consequence = match ($strategy) {
             'collaborative' => $this->pickVariant('stage2-collaborative', $programTitle, [
-                'Tu apertura inicial mejora la disposicion del equipo, pero ahora todos esperan que conviertas esa alineacion en decisiones concretas.',
-                'La conversacion inicial reduce fricciones y gana adhesiones, aunque el equipo ahora necesita ver resultados y no solo buena disposicion.',
-                'Tu enfoque colaborativo baja la tension del primer momento, pero deja sobre la mesa la exigencia de ordenar la siguiente jugada con rapidez.',
+                'Tu apertura inicial mejora la disposición del equipo, pero ahora todos esperan que conviertas esa alineacion en decisiones concretas.',
+                'La conversación inicial reduce fricciones y gana adhesiones, aunque el equipo ahora necesita ver resultados y no solo buena disposición.',
+                'Tu enfoque colaborativo baja la tensión del primer momento, pero deja sobre la mesa la exigencia de ordenar la siguiente jugada con rapidez.',
             ]),
             'structured' => $this->pickVariant('stage2-structured', $programTitle, [
-                'Tu orden inicial reduce el ruido, aunque algunas personas perciben lentitud y necesitan una direccion mas visible.',
-                'La estructura que propusiste aclara prioridades, pero una parte del equipo siente que falta una senal mas decidida para ejecutar.',
-                'Tu lectura analitica da estabilidad, aunque la situacion ahora exige mostrar liderazgo visible y no solo buen criterio.',
+                'Tu orden inicial reduce el ruido, aunque algunas personas perciben lentitud y necesitan una dirección más visible.',
+                'La estructura que propusiste aclara prioridades, pero una parte del equipo siente que falta una señal más decidida para ejecutar.',
+                'Tu lectura analítica da estabilidad, aunque la situación ahora exige mostrar liderazgo visible y no solo buen criterio.',
             ]),
             default => $this->pickVariant('stage2-reactive', $programTitle, [
-                'La falta de accion temprana aumento la tension y ahora debes recuperar confianza mientras el tiempo corre en contra.',
-                'La demora inicial genero dudas sobre el rumbo del caso, asi que ahora necesitas reparar coordinacion y credibilidad al mismo tiempo.',
-                'El escenario se desordeno mas de lo esperado tras la primera respuesta y el margen para corregir se redujo de forma evidente.',
+                'La falta de acción temprana aumentó la tensión y ahora debes recuperar confianza mientras el tiempo corre en contra.',
+                'La demora inicial generó dudas sobre el rumbo del caso, así que ahora necesitas reparar coordinación y credibilidad al mismo tiempo.',
+                'El escenario se desordenó más de lo esperado tras la primera respuesta y el margen para corregir se redujo de forma evidente.',
             ]),
         };
 
         $newSituation = $this->pickVariant('stage2-situation', $programTitle, [
-            "A mitad del ejercicio en {$programTitle}, surge una nueva presion: un compromiso externo cambia el plazo y el equipo debe reorganizar recursos con informacion incompleta.",
-            "Mientras avanzas en {$programTitle}, aparece un cambio fuera de control: una condicion externa altera el plazo, tensiona recursos y obliga a reacomodar prioridades casi en tiempo real.",
-            "El caso escala en {$programTitle}: una exigencia inesperada cambia la ventana de respuesta y deja al equipo trabajando con menos certeza y mas presion.",
+            "A mitad del ejercicio en {$programTitle}, surge una nueva presión: un compromiso externo cambia el plazo y el equipo debe reorganizar recursos con información incompleta.",
+            "Mientras avanzas en {$programTitle}, aparece un cambio fuera de control: una condición externa altera el plazo, tensiona recursos y obliga a reacomodar prioridades casi en tiempo real.",
+            "El caso escala en {$programTitle}: una exigencia inesperada cambia la ventana de respuesta y deja al equipo trabajando con menos certeza y más presión.",
         ]);
 
         return [
-            'title' => 'Ajuste de la situacion',
+            'title' => 'Ajuste de la situación',
             'consequence' => $consequence,
             'new_situation' => $newSituation,
-            'question' => '¿Como sostienes la operacion ahora que el escenario cambio?',
+            'question' => '¿Cómo sostienes la operación ahora que el escenario cambió?',
             'focus_skills' => $focusNames,
             'options' => [
                 $this->buildOption(
@@ -206,36 +264,32 @@ final class DynamicScenarioService
             'strong' => $this->pickVariant('stage3-strong', $programTitle, [
                 "Llegas al tramo final de {$programTitle} con una base de trabajo estable. Tu reto ya no es apagar incendios, sino cerrar con criterio y sostener la confianza ganada.",
                 "En la recta final de {$programTitle} llegas con el caso bajo control. El cierre debe consolidar aprendizajes y dejar una salida profesional, no solo correcta.",
-                "Has construido un cierre favorable en {$programTitle}. Ahora importa demostrar madurez para convertir una buena gestion en una conclusion clara y sostenible.",
+                "Has construido un cierre favorable en {$programTitle}. Ahora importa demostrar madurez para convertir una buena gestión en una conclusión clara y sostenible.",
             ]),
             'steady' => $this->pickVariant('stage3-steady', $programTitle, [
-                "Llegas al tramo final de {$programTitle} con avances visibles, pero aun quedan tensiones por resolver antes de cerrar la simulacion.",
-                "En el cierre de {$programTitle} hay progreso, pero tambien cabos sueltos. La ultima decision definira si el caso termina en recuperacion solida o en aprendizaje parcial.",
-                "Tu recorrido en {$programTitle} mantiene el caso vivo y encaminado, aunque todavia no completamente estabilizado. El desenlace sigue abierto.",
+                "Llegas al tramo final de {$programTitle} con avances visibles, pero aún quedan tensiones por resolver antes de cerrar la simulación.",
+                "En el cierre de {$programTitle} hay progreso, pero también cabos sueltos. La última decisión definirá si el caso termina en recuperación sólida o en aprendizaje parcial.",
+                "Tu recorrido en {$programTitle} mantiene el caso vivo y encaminado, aunque todavía no completamente estabilizado. El desenlace sigue abierto.",
             ]),
             default => $this->pickVariant('stage3-fragile', $programTitle, [
-                "Llegas al tramo final de {$programTitle} con desgaste acumulado. El cierre puede ayudarte a recuperar control o profundizar los puntos debiles del proceso.",
-                "El cierre de {$programTitle} te encuentra con tension acumulada y margen corto. La ultima respuesta debe reparar confianza y dejar claridad operativa.",
-                "En la parte final de {$programTitle} el caso sigue fragil. Una mala ultima decision consolidaria el deterioro; una buena puede rescatar el aprendizaje principal.",
+                "Llegas al tramo final de {$programTitle} con desgaste acumulado. El cierre puede ayudarte a recuperar control o profundizar los puntos débiles del proceso.",
+                "El cierre de {$programTitle} te encuentra con tensión acumulada y margen corto. La última respuesta debe reparar confianza y dejar claridad operativa.",
+                "En la parte final de {$programTitle} el caso sigue frágil. Una mala última decisión consolidaría el deterioro; una buena puede rescatar el aprendizaje principal.",
             ]),
         };
 
-        $finalSituation = $this->pickVariant('stage3-situation', $programTitle, [
-            'Antes de terminar, debes dejar una decision final clara: cerrar compromisos, alinear aprendizajes y asegurar continuidad sin generar mas friccion.',
-            'Antes del cierre formal necesitas definir una salida profesional: confirmar compromisos, ordenar mensajes finales y evitar que la tension reaparezca apenas termine la simulacion.',
-            'El ultimo momento del caso exige una respuesta completa: sintetizar lo ocurrido, fijar seguimiento y proteger la continuidad del trabajo sin abrir un nuevo conflicto.',
-        ]);
+        $finalSituation = $this->finalSituation($programTitle);
         $journeySummary = "Hasta ahora tu recorrido fue {$this->strategyLabel($stage1Strategy)} y luego {$this->strategyLabel($stage2Strategy)}.";
 
         return [
-            'title' => 'Cierre de la simulacion',
+            'title' => 'Cierre de la simulación',
             'resolution' => $resolution,
             'final_situation' => $finalSituation . ' ' . $journeySummary,
-            'question' => '¿Como realizas el cierre final?',
+            'question' => '¿Cómo realizas el cierre final?',
             'focus_skills' => $focusNames,
             'options' => [
                 $this->buildOption(
-                    'Cierras con retroalimentacion concreta, confirmas responsables y dejas seguimiento acordado con el equipo.',
+                    'Cierras con retroalimentación concreta, confirmas responsables y dejas seguimiento acordado con el equipo.',
                     'coaching',
                     $skillNames,
                     $focusNames
@@ -268,7 +322,7 @@ final class DynamicScenarioService
         }
 
         if ($trackedScores === []) {
-            return 'No fue posible consolidar retroalimentacion porque no se encontraron soft skills validas para la sesion.';
+            return 'No fue posible consolidar retroalimentación porque no se encontraron soft skills válidas para la sesión.';
         }
 
         arsort($trackedScores);
@@ -283,16 +337,25 @@ final class DynamicScenarioService
         $totalScore = array_sum($trackedScores);
 
         $opening = match (true) {
-            $totalScore >= 18 => "En la simulacion de {$programTitle} lograste un cierre solido y consistente.",
-            $totalScore >= 8 => "En la simulacion de {$programTitle} mostraste una base de respuesta funcional, aunque todavia hay margen claro de mejora.",
-            default => "En la simulacion de {$programTitle} aparecieron alertas que conviene trabajar antes de una situacion real de mayor presion.",
+            $totalScore >= 18 => "En la simulación de {$programTitle} lograste un cierre sólido y consistente.",
+            $totalScore >= 8 => "En la simulación de {$programTitle} mostraste una base de respuesta funcional, aunque todavía hay margen claro de mejora.",
+            default => "En la simulación de {$programTitle} aparecieron alertas que conviene trabajar antes de una situación real de mayor presión.",
         };
 
-        $strongText = "Tu punto mas fuerte fue {$strongestSkill}, donde sostuviste decisiones con un impacto acumulado de {$strongestScore} puntos.";
+        $strongText = "Tu punto más fuerte fue {$strongestSkill}, donde sostuviste decisiones con un impacto acumulado de {$strongestScore} puntos.";
         $weakText = "La principal oportunidad de mejora estuvo en {$weakestSkill}, que termino con {$weakestScore} puntos.";
         $recommendation = $this->recommendationForSkill($trackedSkills, $weakestSkill);
 
         return trim($opening . ' ' . $strongText . ' ' . $weakText . ' ' . $recommendation);
+    }
+
+    private function finalSituation(string $programTitle): string
+    {
+        return $this->pickVariant('stage3-situation', $programTitle, [
+            'Antes de terminar, debes dejar una decisión final clara: cerrar compromisos, alinear aprendizajes y asegurar continuidad sin generar más fricción.',
+            'Antes del cierre formal necesitas definir una salida profesional: confirmar compromisos, ordenar mensajes finales y evitar que la tensión reaparezca apenas termine la simulación.',
+            'El último momento del caso exige una respuesta completa: sintetizar lo ocurrido, fijar seguimiento y proteger la continuidad del trabajo sin abrir un nuevo conflicto.',
+        ]);
     }
 
     private function prepareSkills(array $softSkills, ?string $focus = null): array
@@ -310,7 +373,7 @@ final class DynamicScenarioService
         }
 
         if ($normalized === []) {
-            throw new RuntimeException('No hay soft skills disponibles para generar el escenario dinamico.');
+            throw new RuntimeException('No hay soft skills disponibles para generar el escenario dinámico.');
         }
 
         usort($normalized, function (array $left, array $right) use ($focus): int {
@@ -395,7 +458,7 @@ final class DynamicScenarioService
         }
 
         $normalized = [];
-        $candidates = array_slice($options, 0, 3);
+        $candidates = array_slice(array_values($options), 0, 3);
 
         foreach ($candidates as $index => $option) {
             if (!is_array($option)) {
@@ -407,10 +470,7 @@ final class DynamicScenarioService
                 continue;
             }
 
-            $normalized[] = [
-                'text' => $text,
-                'scores' => $this->sanitizeGeneratedScores($option['scores'] ?? [], $skillNames, (int) $index),
-            ];
+            $normalized[] = $this->generatedOption($text, $skillNames, (int) $index, $option['feedbackText'] ?? '');
         }
 
         while (count($normalized) < 3) {
@@ -418,30 +478,26 @@ final class DynamicScenarioService
             $fallbackText = match ($index) {
                 0 => 'Alineas al equipo, clarificas responsables y ejecutas con seguimiento inmediato.',
                 1 => 'Resuelves lo urgente con una salida parcial, aunque dejas riesgos abiertos.',
-                default => 'Actuas de forma improvisada y dejas al equipo sin una direccion clara.',
+                default => 'Actúas de forma improvisada y dejas al equipo sin una dirección clara.',
             };
-            $normalized[] = [
-                'text' => $fallbackText,
-                'scores' => $this->sanitizeGeneratedScores([], $skillNames, $index),
-            ];
+            $normalized[] = $this->generatedOption($fallbackText, $skillNames, $index, '');
         }
 
         return $normalized;
     }
 
-    private function sanitizeGeneratedScores(mixed $scores, array $skillNames, int $optionIndex): array
+    /**
+     * El orden de las opciones es fijo (fuerte, equilibrada, débil) y define el puntaje:
+     * los valores que envíe el navegador se ignoran.
+     */
+    private function generatedOption(string $text, array $skillNames, int $index, mixed $feedback): array
     {
-        $rawScores = is_array($scores) ? $scores : [];
-        $fallback = $this->fallbackGeneratedScores($skillNames, $optionIndex);
-        $normalized = [];
-
-        foreach ($skillNames as $skillName) {
-            $value = $rawScores[$skillName] ?? $fallback[$skillName] ?? 0;
-            $score = is_numeric($value) ? (int) round((float) $value) : 0;
-            $normalized[$skillName] = max(-4, min(4, $score));
-        }
-
-        return $normalized;
+        return [
+            'text' => $text,
+            'strategy' => ['decisive', 'structured', 'reactive'][$index] ?? 'reactive',
+            'scores' => $this->fallbackGeneratedScores($skillNames, $index),
+            'feedbackText' => $this->normalizeText($feedback, ''),
+        ];
     }
 
     private function fallbackGeneratedScores(array $skillNames, int $optionIndex): array
@@ -462,10 +518,11 @@ final class DynamicScenarioService
 
     private function normalizeText(mixed $value, string $fallback): string
     {
-        $text = trim((string) $value);
+        $text = is_scalar($value) ? trim(mb_scrub((string) $value, 'UTF-8')) : '';
         if ($text === '') {
             return $fallback;
         }
+        $text = mb_substr($text, 0, self::MAX_TEXT_LENGTH);
 
         $text = str_replace(["\r\n", "\r", "\n"], ' ', $text);
         $text = preg_replace('/```(?:json)?/i', ' ', $text) ?? $text;
@@ -495,7 +552,7 @@ final class DynamicScenarioService
     {
         $options = $stageContent['options'] ?? [];
         if (!isset($options[$optionIndex]) || !is_array($options[$optionIndex])) {
-            throw new RuntimeException('La opcion seleccionada no existe para la etapa actual.');
+            throw new RuntimeException('La opción seleccionada no existe para la etapa actual.');
         }
 
         return $options[$optionIndex];
@@ -549,14 +606,14 @@ final class DynamicScenarioService
             if (is_array($criteria) && $criteria !== []) {
                 $firstCriterion = trim((string) (reset($criteria) ?: ''));
                 if ($firstCriterion !== '') {
-                    return 'Una accion concreta de mejora es reforzar: ' . $firstCriterion . '.';
+                    return 'Una acción concreta de mejora es reforzar: ' . $firstCriterion . '.';
                 }
             }
 
             break;
         }
 
-        return 'La recomendacion principal es revisar tu forma de anticipar riesgos, comunicar decisiones y cerrar compromisos medibles.';
+        return 'La recomendación principal es revisar tu forma de anticipar riesgos, comunicar decisiones y cerrar compromisos medibles.';
     }
 
     private function humanList(array $values): string
@@ -580,8 +637,8 @@ final class DynamicScenarioService
 
     private function programTitle(array $program): string
     {
-        $title = trim((string) ($program['title'] ?? 'Programa sin titulo'));
-        return $title !== '' ? $title : 'Programa sin titulo';
+        $title = trim((string) ($program['title'] ?? 'Programa sin título'));
+        return $title !== '' ? $title : 'Programa sin título';
     }
 
     private function programSector(array $program): string

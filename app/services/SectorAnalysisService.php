@@ -4,72 +4,58 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-/**
- * Servicio para analizar el sector laboral y determinar soft skills.
- * Sin dependencia de Gemini: devuelve datos por defecto o los provistos en el analisis.
- */
+/** Habilidades por defecto cuando el programa no trae un análisis con IA. */
 final class SectorAnalysisService
 {
-    public function identifySoftSkills(array $programAnalysis): array
-    {
-        if (!empty($programAnalysis['soft_skills']) && is_array($programAnalysis['soft_skills'])) {
-            return [
-                'sector' => strtolower(trim((string) ($programAnalysis['sector'] ?? 'general'))),
-                'soft_skills' => $programAnalysis['soft_skills'],
-            ];
-        }
-
-        return $this->getDefaultSoftSkills();
-    }
-
-    private function getDefaultSoftSkills(): array
+    /** @return array{sector: string, soft_skills: list<array{nombre: string, peso: float, criterios: list<string>, descripcion: string}>} */
+    public function defaults(): array
     {
         return [
             'sector' => 'general',
             'soft_skills' => [
                 [
-                    'nombre' => 'Comunicacion Efectiva',
+                    'nombre' => 'Comunicación Efectiva',
                     'peso' => 25.0,
                     'criterios' => [
-                        'Expresion clara de ideas',
+                        'Expresión clara de ideas',
                         'Escucha activa',
-                        'Adaptacion del mensaje a la audiencia',
-                        'Comunicacion escrita efectiva'
+                        'Adaptación del mensaje a la audiencia',
+                        'Comunicación escrita efectiva',
                     ],
-                    'descripcion' => 'Habilidad para comunicarse de manera clara y efectiva en contextos laborales diversos.'
+                    'descripcion' => 'Habilidad para comunicarse de manera clara y efectiva en contextos laborales diversos.',
                 ],
                 [
                     'nombre' => 'Trabajo en Equipo',
                     'peso' => 20.0,
                     'criterios' => [
-                        'Colaboracion con companeros',
-                        'Resolucion constructiva de conflictos',
-                        'Contribucion activa al grupo',
-                        'Respeto por la diversidad'
+                        'Colaboración con compañeros',
+                        'Resolución constructiva de conflictos',
+                        'Contribución activa al grupo',
+                        'Respeto por la diversidad',
                     ],
-                    'descripcion' => 'Capacidad para trabajar eficientemente con otras personas hacia objetivos comunes.'
+                    'descripcion' => 'Capacidad para trabajar eficientemente con otras personas hacia objetivos comunes.',
                 ],
                 [
                     'nombre' => 'Liderazgo',
                     'peso' => 20.0,
                     'criterios' => [
                         'Toma de iniciativa',
-                        'Motivacion de otros',
-                        'Delegacion efectiva',
-                        'Toma de responsabilidad'
+                        'Motivación de otros',
+                        'Delegación efectiva',
+                        'Toma de responsabilidad',
                     ],
-                    'descripcion' => 'Habilidad para guiar y motivar a otros hacia el logro de objetivos.'
+                    'descripcion' => 'Habilidad para guiar y motivar a otros hacia el logro de objetivos.',
                 ],
                 [
                     'nombre' => 'Toma de Decisiones',
                     'peso' => 20.0,
                     'criterios' => [
-                        'Analisis de situaciones',
-                        'Evaluacion de alternativas',
+                        'Análisis de situaciones',
+                        'Evaluación de alternativas',
                         'Decisiones fundamentadas',
-                        'Asuncion de consecuencias'
+                        'Asunción de consecuencias',
                     ],
-                    'descripcion' => 'Capacidad para analizar situaciones y tomar decisiones acertadas bajo presion.'
+                    'descripcion' => 'Capacidad para analizar situaciones y tomar decisiones acertadas bajo presión.',
                 ],
                 [
                     'nombre' => 'Adaptabilidad',
@@ -77,12 +63,12 @@ final class SectorAnalysisService
                     'criterios' => [
                         'Flexibilidad ante cambios',
                         'Aprendizaje continuo',
-                        'Gestion de la incertidumbre',
-                        'Innovacion y creatividad'
+                        'Gestión de la incertidumbre',
+                        'Innovación y creatividad',
                     ],
-                    'descripcion' => 'Habilidad para adaptarse a nuevas situaciones y aprender continuamente.'
-                ]
-            ]
+                    'descripcion' => 'Habilidad para adaptarse a nuevas situaciones y aprender continuamente.',
+                ],
+            ],
         ];
     }
 }

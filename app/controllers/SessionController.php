@@ -5,217 +5,103 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Controller;
+use App\Core\Request;
+use App\Core\UserMessageException;
+use App\Models\Achievement;
 use App\Models\Decision;
 use App\Models\GameSession;
 use App\Services\DynamicSessionFlowService;
+use App\Services\PuterSettings;
+use App\Services\ScenarioPlayService;
 
 final class SessionController extends Controller
 {
-    private DynamicSessionFlowService $flow;
+    private readonly DynamicSessionFlowService $flow;
 
     public function __construct()
     {
         $this->flow = new DynamicSessionFlowService();
     }
 
-    public function startDynamic(string $programId): void
+    public function startDynamic(string $programId): never
     {
-        $this->csrfVerify();
-        $user = $this->requireAuth();
-        if ($user === null) {
-            return;
-        }
-
-        $programIdInt = (int) $programId;
-        if ($programIdInt <= 0) {
-            $this->redirectWithFlash('/routes', 'error', 'ID de programa invalido');
-            return;
-        }
-
         try {
-            $sessionId = $this->flow->startSession((int) $user['id'], $programIdInt);
-            $this->redirectWithFlash('/sessions/' . $sessionId . '/play', 'success', 'Escenario dinamico generado. Comienza tu simulacion.');
-        } catch (\Throwable $e) {
-            error_log('Error iniciando sesion dinamica: ' . $e->getMessage());
-            $this->redirectWithFlash('/routes', 'error', $e->getMessage());
+            $sessionId = $this->flow->startSession($this->user()['id'], (int) $programId);
+        } catch (UserMessageException $error) {
+            $this->redirectWithFlash('/learner/programs', 'error', $error->getMessage());
         }
+
+        $this->redirect("/sessions/{$sessionId}/play");
     }
 
     public function play(string $id): void
     {
-        $user = $this->requireAuth();
-        if ($user === null) {
-            return;
+        $data = $this->flow->loadPlayData($this->user()['id'], (int) $id) ?? $this->notFound('No encontramos esta simulación.');
+        if ($data['session']['status'] === 'completed') {
+            $this->redirect("/sessions/{$id}/results");
         }
 
-        $sessionId = (int) $id;
-        if ($sessionId <= 0) {
-            $this->redirect('/profile');
-            return;
-        }
-
-        $data = $this->flow->loadPlayData((int) $user['id'], $sessionId);
-        if ($data === null) {
-            $this->abortNotFound('Sesion no encontrada');
-            return;
-        }
-
-        if (($data['session']['status'] ?? '') === 'completed') {
-            $this->redirect('/sessions/' . $sessionId . '/results');
-            return;
-        }
-
+        $puter = PuterSettings::forClient();
         $this->view('sessions/play_dynamic', [
-            'title' => 'Escenario Dinamico - Etapa ' . $data['currentStage'],
-            'user' => $user,
-            'session' => $data['session'],
-            'currentStage' => $data['currentStage'],
-            'stageContent' => $data['stageContent'],
-            'previousDecisions' => $data['previousDecisions'],
-            'program' => $data['program'],
-            'softSkills' => $data['softSkills'],
+            'title' => 'Etapa ' . $data['currentStage'] . ' de 3',
+            ...$data,
+            'puter' => $puter,
+            'usesPuter' => $puter['enabled'] && $data['currentStage'] < 3,
         ]);
     }
 
-    public function submitDecision(string $id): void
+    public function submitDecision(string $id): never
     {
-        $this->csrfVerify();
-
-        $user = $this->getAuthUser();
-        if ($user === null) {
-            $this->json(['success' => false, 'message' => 'No autenticado'], 401);
-        }
-
-        $chosenOption = (int) ($_POST['option'] ?? -1);
-        if ($chosenOption < 0 || $chosenOption > 2) {
-            $this->json(['success' => false, 'message' => 'Opcion invalida'], 400);
-        }
-
-        $generatedPayload = $this->decodeGeneratedStagePayload((string) ($_POST['generated_stage_json'] ?? ''));
-
-        try {
-            $this->json(
-                $this->flow->submitDecision((int) $user['id'], (int) $id, $chosenOption, $generatedPayload)
-            );
-        } catch (\RuntimeException $e) {
-            $this->json(['success' => false, 'message' => $e->getMessage()], 404);
-        } catch (\Throwable $e) {
-            error_log('Error procesando decision: ' . $e->getMessage());
-            $this->json(['success' => false, 'message' => 'Error procesando decision: ' . $e->getMessage()], 500);
-        }
+        $generated = json_decode(Request::raw('generated'), true);
+        $this->json($this->flow->submitDecision(
+            $this->user()['id'],
+            (int) $id,
+            Request::postInt('stage'),
+            Request::postInt('option', -1),
+            is_array($generated) ? $generated : null,
+        ));
     }
 
     public function results(string $id): void
     {
-        $user = $this->requireAuth();
-        if ($user === null) {
-            return;
+        $userId = $this->user()['id'];
+        $session = (new GameSession())->findByIdForUser((int) $id, $userId) ?? $this->notFound('No encontramos esta simulación.');
+        $isDynamic = (bool) $session['is_dynamic'];
+
+        if ($session['status'] !== 'completed') {
+            $this->redirectWithFlash(
+                $isDynamic ? "/sessions/{$id}/play" : '/scenarios/' . (int) $session['scenario_id'],
+                'warning',
+                'Termina la simulación para ver tus resultados.',
+            );
         }
 
-        $sessionId = (int) $id;
-        $data = $this->flow->loadResultsData((int) $user['id'], $sessionId);
-        if ($data === null) {
-            $sessionModel = new GameSession();
-            $session = $sessionModel->findByIdForUser($sessionId, (int) $user['id']);
-            if ($session && ($session['status'] ?? '') !== 'completed') {
-                $this->redirectWithFlash('/sessions/' . $sessionId . '/play', 'warning', 'Esta sesion aun no esta completada');
-                return;
-            }
-
-            $this->abortNotFound('Sesion no encontrada');
-            return;
-        }
-
-        $this->view('sessions/results_dynamic', [
-            'title' => 'Resultados del Escenario',
-            'user' => $user,
-            'session' => $data['session'],
-            'decisions' => $data['decisions'],
-            'softSkills' => $data['softSkills'],
-            'finalScores' => $data['finalScores'],
-            'overallFeedback' => $data['overallFeedback'],
-            'recentAchievements' => $data['recentAchievements'],
-        ]);
-    }
-
-    public function show(string $id): void
-    {
-        $user = $this->requireAuth();
-        if ($user === null) {
-            return;
-        }
-
-        $sessionId = (int) $id;
-        if ($sessionId <= 0) {
-            $this->redirect('/profile');
-            return;
-        }
-
-        $sessionModel = new GameSession();
-        $session = $sessionModel->findByIdForUser($sessionId, (int) $user['id']);
-        if (!$session) {
-            $this->abortNotFound('Sesion no encontrada');
-            return;
-        }
-
-        $decisionModel = new Decision();
-        $decisions = $decisionModel->listBySession($sessionId);
-
-        $this->view('sessions/show', [
-            'title' => 'Detalle de sesion',
-            'user' => $user,
+        $decisions = (new Decision())->listBySession((int) $id);
+        $this->view('sessions/results', [
+            'title' => 'Resultados',
             'session' => $session,
-            'decisions' => $decisions,
+            'review' => $isDynamic ? $this->flow->review($session, $decisions) : (new ScenarioPlayService())->review($session, $decisions),
+            'achievements' => (new Achievement())->unlockedSince($userId, (string) $session['completed_at']),
         ]);
     }
 
-    public function delete(string $id): void
+    /** Dirección anterior del detalle: se conserva para no romper enlaces guardados. */
+    public function show(string $id): never
     {
-        $this->csrfVerify();
-        $user = $this->requireAuth();
-        if ($user === null) {
-            return;
-        }
-
-        $sessionId = (int) $id;
-        if ($sessionId <= 0) {
-            $_SESSION['error'] = 'ID de sesion invalido.';
-            $this->redirect('/profile');
-            return;
-        }
-
-        $sessionModel = new GameSession();
-        $session = $sessionModel->findByIdForUser($sessionId, (int) $user['id']);
-        if (!$session) {
-            $_SESSION['error'] = 'Sesion no encontrada o no tienes permiso para eliminarla.';
-            $this->redirect('/profile');
-            return;
-        }
-
-        try {
-            $sessionModel->deleteSession($sessionId);
-            $_SESSION['success'] = 'Sesion eliminada correctamente del historial.';
-        } catch (\Throwable $e) {
-            error_log('Error eliminando sesion: ' . $e->getMessage());
-            $_SESSION['error'] = 'No se pudo eliminar la sesion. Intenta mas tarde.';
-        }
-
-        $redirect = $_GET['redirect'] ?? '';
-        if ($redirect === 'history' && isset($session['scenario_id'])) {
-            $this->redirect('/profile/scenarios/' . $session['scenario_id'] . '/history');
-            return;
-        }
-
-        $this->redirect('/profile');
+        $this->redirect("/sessions/{$id}/results");
     }
 
-    private function decodeGeneratedStagePayload(string $payload): ?array
+    public function delete(string $id): never
     {
-        if (trim($payload) === '') {
-            return null;
-        }
+        $sessions = new GameSession();
+        $userId = $this->user()['id'];
+        $session = $sessions->findByIdForUser((int) $id, $userId) ?? $this->notFound('No encontramos esta simulación.');
+        $sessions->deleteForUser((int) $id, $userId);
 
-        $decoded = json_decode($payload, true);
-        return is_array($decoded) ? $decoded : null;
+        $target = Request::post('return_to') === 'history' && $session['scenario_id'] !== null
+            && $sessions->historyByUser($userId, 1, (int) $session['scenario_id']) !== []
+                ? '/profile/scenarios/' . (int) $session['scenario_id'] . '/history'
+                : '/profile';
+        $this->redirectWithFlash($target, 'success', 'Eliminaste la simulación de tu historial.');
     }
 }

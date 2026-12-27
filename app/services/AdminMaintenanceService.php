@@ -9,83 +9,57 @@ use App\Models\Achievement;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Models\UserStats;
-use PDO;
-use PDOException;
 
 final class AdminMaintenanceService
 {
+    private const array SWITCHES = ['maintenance_mode', 'gamification_achievements_enabled', 'gamification_ranking_enabled', 'gamification_notifications_enabled', 'puter_enabled'];
+    private const array PROMPT_MODES = ['login', 'consent', 'select_account'];
+    private const int LOG_LINES = 200;
+
+    /** @return array{settings: array<string, string>} */
     public function loadSettings(): array
     {
         $defaults = [
-            'app_name' => $_ENV['APP_NAME'] ?? 'RolPlay EDU',
+            'app_name' => LayoutDataProvider::appName(),
             'maintenance_mode' => '0',
             'gamification_achievements_enabled' => '1',
             'gamification_ranking_enabled' => '1',
             'gamification_notifications_enabled' => '1',
             'puter_enabled' => '1',
-            'puter_auto_login' => '0',
             'puter_login_hint' => '',
             'puter_prompt_mode' => 'login',
         ];
 
-        $settings = SystemSetting::getMany(array_keys($defaults));
-
-        return [
-            'settings' => array_merge($defaults, $settings),
-            'status' => [
-                'db_connected' => $this->isDatabaseConnected(),
-                'tcpdf_available' => class_exists('TCPDF'),
-            ],
-        ];
+        return ['settings' => [...$defaults, ...SystemSetting::getMany(array_keys($defaults))]];
     }
 
+    /** @param array<string, mixed> $input */
     public function saveSettings(array $input): void
     {
-        $appName = trim((string) ($input['app_name'] ?? 'RolPlay EDU'));
-        if ($appName === '') {
-            $appName = 'RolPlay EDU';
+        $text = static fn(string $key): string => is_string($input[$key] ?? null) ? mb_substr(trim($input[$key]), 0, 100) : '';
+        $values = [
+            'app_name' => $text('app_name') ?: 'RolPlay EDU',
+            'puter_login_hint' => $text('puter_login_hint'),
+            'puter_prompt_mode' => in_array($text('puter_prompt_mode'), self::PROMPT_MODES, true) ? $text('puter_prompt_mode') : 'login',
+        ];
+        foreach (self::SWITCHES as $switch) {
+            $values[$switch] = isset($input[$switch]) ? '1' : '0';
         }
-
-        $puterPromptMode = (string) ($input['puter_prompt_mode'] ?? 'login');
-        if (!in_array($puterPromptMode, ['login', 'consent', 'select_account'], true)) {
-            $puterPromptMode = 'login';
-        }
-
-        SystemSetting::setMany([
-            'app_name' => $appName,
-            'maintenance_mode' => isset($input['maintenance_mode']) ? '1' : '0',
-            'gamification_achievements_enabled' => isset($input['gamification_achievements_enabled']) ? '1' : '0',
-            'gamification_ranking_enabled' => isset($input['gamification_ranking_enabled']) ? '1' : '0',
-            'gamification_notifications_enabled' => isset($input['gamification_notifications_enabled']) ? '1' : '0',
-            'puter_enabled' => isset($input['puter_enabled']) ? '1' : '0',
-            'puter_auto_login' => isset($input['puter_auto_login']) ? '1' : '0',
-            'puter_login_hint' => trim((string) ($input['puter_login_hint'] ?? '')),
-            'puter_prompt_mode' => $puterPromptMode,
-        ]);
-
+        SystemSetting::setMany($values);
         SystemSetting::delete('puter_password');
     }
 
     public function clearCache(): int
     {
-        $cacheDir = dirname(__DIR__, 2) . '/storage/cache';
-        if (!is_dir($cacheDir)) {
-            return 0;
-        }
-
+        $directory = self::storage('cache');
         $deleted = 0;
-        $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($cacheDir, \FilesystemIterator::SKIP_DOTS),
-            \RecursiveIteratorIterator::CHILD_FIRST
-        );
-
+        $items = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
         foreach ($items as $item) {
+            /** @var \SplFileInfo $item */
             if ($item->isDir()) {
-                @rmdir($item->getPathname());
-                continue;
-            }
-
-            if (@unlink($item->getPathname())) {
+                rmdir($item->getPathname());
+            } elseif ($item->getFilename() !== '.gitkeep') {
+                unlink($item->getPathname());
                 $deleted++;
             }
         }
@@ -93,149 +67,100 @@ final class AdminMaintenanceService
         return $deleted;
     }
 
-    public function backupDatabase(): ?string
-    {
-        try {
-            $db = Database::getConnection();
-            $tables = $db->query('SHOW TABLES')->fetchAll(PDO::FETCH_NUM);
-            $tableNames = array_map(static fn(array $row): string => (string) $row[0], $tables);
-
-            $backupDir = dirname(__DIR__, 2) . '/storage/backup';
-            if (!is_dir($backupDir)) {
-                @mkdir($backupDir, 0775, true);
-            }
-
-            $filePath = $backupDir . DIRECTORY_SEPARATOR . 'rolplay-backup-' . date('Ymd-His') . '.sql';
-            $handle = fopen($filePath, 'wb');
-            if ($handle === false) {
-                return null;
-            }
-
-            fwrite($handle, "-- RolPlay EDU Backup\n");
-            fwrite($handle, '-- Generated at ' . date('c') . "\n\n");
-            fwrite($handle, "SET FOREIGN_KEY_CHECKS=0;\n\n");
-
-            foreach ($tableNames as $table) {
-                $createRow = $db->query('SHOW CREATE TABLE `' . $table . '`')->fetch(PDO::FETCH_ASSOC);
-                if (!empty($createRow['Create Table'])) {
-                    fwrite($handle, "DROP TABLE IF EXISTS `{$table}`;\n");
-                    fwrite($handle, $createRow['Create Table'] . ";\n\n");
-                }
-
-                $rows = $db->query('SELECT * FROM `' . $table . '`')->fetchAll(PDO::FETCH_ASSOC);
-                if ($rows === []) {
-                    continue;
-                }
-
-                $columnsSql = implode(', ', array_map(static fn(string $col): string => "`{$col}`", array_keys($rows[0])));
-                foreach ($rows as $row) {
-                    $values = array_map(
-                        static fn(mixed $value): string => $value === null ? 'NULL' : $db->quote((string) $value),
-                        array_values($row)
-                    );
-                    fwrite($handle, "INSERT INTO `{$table}` ({$columnsSql}) VALUES (" . implode(', ', $values) . ");\n");
-                }
-
-                fwrite($handle, "\n");
-            }
-
-            fwrite($handle, "SET FOREIGN_KEY_CHECKS=1;\n");
-            fclose($handle);
-
-            return $filePath;
-        } catch (\Throwable $e) {
-            return null;
-        }
-    }
-
-    public function buildUsersCsvRows(): array
+    /** Devuelve el nombre del archivo creado en storage/backup. */
+    public function backupDatabase(): string
     {
         $db = Database::getConnection();
-        return $db->query('SELECT id, name, email, role, ficha, created_at FROM users ORDER BY id ASC')
-            ->fetchAll(PDO::FETCH_ASSOC);
-    }
-
-    public function listLogs(): array
-    {
-        $logDir = dirname(__DIR__, 2) . '/storage/logs';
-        $files = [];
-
-        if (is_dir($logDir)) {
-            foreach (scandir($logDir) ?: [] as $file) {
-                if ($file === '.' || $file === '..') {
-                    continue;
-                }
-
-                $path = $logDir . DIRECTORY_SEPARATOR . $file;
-                if (!is_file($path)) {
-                    continue;
-                }
-
-                $files[] = [
-                    'name' => $file,
-                    'path' => $path,
-                    'modified' => filemtime($path) ?: 0,
-                ];
-            }
+        $name = 'rolplay-backup-' . date('Ymd-His') . '.sql';
+        $handle = fopen(self::storage('backup') . '/' . $name, 'xb');
+        if ($handle === false) {
+            throw new \RuntimeException('No se pudo crear el archivo de la copia.');
         }
 
-        usort($files, static fn(array $a, array $b): int => $b['modified'] <=> $a['modified']);
-
-        $latestLog = $files[0]['path'] ?? null;
-        $logContent = '';
-        if ($latestLog !== null && is_readable($latestLog)) {
-            $lines = file($latestLog, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-            if ($lines !== false) {
-                $logContent = implode("\n", array_slice($lines, -200));
-            }
-        }
-
-        return [
-            'files' => $files,
-            'logContent' => $logContent,
-        ];
-    }
-
-    /**
-     * @return array{users_processed:int,total_unlocked:int}
-     */
-    public function runRetroactiveAchievements(): array
-    {
-        $userModel = new User();
-        $usersProcessed = 0;
-        $totalUnlocked = 0;
-
-        $achievementModel = new Achievement();
-        $statsModel = new UserStats();
-
-        foreach ($userModel->findAll() as $userRow) {
-            $userId = (int) ($userRow['id'] ?? 0);
-            if ($userId <= 0) {
+        fwrite($handle, "-- RolPlay EDU\n-- " . date('c') . "\n\nSET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n\n");
+        $views = [];
+        foreach (self::rows($db, 'SHOW FULL TABLES', \PDO::FETCH_NUM) as [$table, $type]) {
+            $quoted = '`' . str_replace('`', '``', (string) $table) . '`';
+            if ($type === 'VIEW') {
+                $create = (string) iterator_to_array(self::rows($db, "SHOW CREATE VIEW {$quoted}"))[0]['Create View'];
+                $views[] = "DROP VIEW IF EXISTS {$quoted};\n" . preg_replace('/ DEFINER=\S+ SQL SECURITY DEFINER/', '', $create) . ";\n\n";
                 continue;
             }
 
-            try {
-                $statsModel->recalculateForUser($userId);
-                $totalUnlocked += count($achievementModel->checkAndUnlockAchievements($userId));
-                $usersProcessed++;
-            } catch (\Throwable $e) {
-                error_log("Retroactive achievements error for user {$userId}: " . $e->getMessage());
+            $create = iterator_to_array(self::rows($db, "SHOW CREATE TABLE {$quoted}"))[0]['Create Table'];
+            fwrite($handle, "DROP TABLE IF EXISTS {$quoted};\n{$create};\n\n");
+            foreach (self::rows($db, "SELECT * FROM {$quoted}") as $row) {
+                $columns = implode(', ', array_map(static fn(string $c): string => "`{$c}`", array_keys($row)));
+                $values = implode(', ', array_map(static fn(mixed $v): string => $v === null ? 'NULL' : $db->quote((string) $v), $row));
+                fwrite($handle, "INSERT INTO {$quoted} ({$columns}) VALUES ({$values});\n");
             }
+            fwrite($handle, "\n");
         }
+        fwrite($handle, implode('', $views) . "SET FOREIGN_KEY_CHECKS=1;\n");
+        fclose($handle);
 
-        return [
-            'users_processed' => $usersProcessed,
-            'total_unlocked' => $totalUnlocked,
-        ];
+        return $name;
     }
 
-    private function isDatabaseConnected(): bool
+    /** @return list<array<string, mixed>> */
+    public function usersForExport(): array
     {
-        try {
-            Database::getConnection();
-            return true;
-        } catch (PDOException $e) {
-            return false;
+        return (new User())->listForExport();
+    }
+
+    /** @return array{files: list<array{name: string, size: int, modified: int}>, content: string} */
+    public function listLogs(): array
+    {
+        $files = [];
+        foreach (glob(self::storage('logs') . '/*.log') ?: [] as $path) {
+            $files[] = ['name' => basename($path), 'size' => (int) filesize($path), 'modified' => (int) filemtime($path)];
+        }
+        usort($files, static fn(array $a, array $b): int => $b['modified'] <=> $a['modified']);
+
+        $content = '';
+        if ($files !== []) {
+            // Solo el final del archivo: un registro grande no debe agotar la memoria.
+            $content = (string) file_get_contents(self::storage('logs') . '/' . $files[0]['name'], offset: max(0, $files[0]['size'] - 200_000));
+            $content = mb_scrub(implode("\n", array_slice(explode("\n", trim($content)), -self::LOG_LINES)), 'UTF-8');
+        }
+
+        return ['files' => $files, 'content' => $content];
+    }
+
+    /** @return array{users_processed: int, total_unlocked: int} */
+    public function runRetroactiveAchievements(): array
+    {
+        $stats = new UserStats();
+        $achievements = new Achievement();
+        $ids = (new User())->allIds();
+        $unlocked = 0;
+        foreach ($ids as $id) {
+            $stats->recalculateForUser($id);
+            $unlocked += count($achievements->checkAndUnlockAchievements($id));
+        }
+
+        return ['users_processed' => count($ids), 'total_unlocked' => $unlocked];
+    }
+
+    private static function storage(string $name): string
+    {
+        $directory = dirname(__DIR__, 2) . '/storage/' . $name;
+        if (!is_dir($directory) && !mkdir($directory, 0775, true)) {
+            throw new \RuntimeException("No se pudo crear storage/{$name}.");
+        }
+
+        return $directory;
+    }
+
+    /** @return \Generator<int, array<array-key, mixed>> */
+    private static function rows(\PDO $db, string $sql, int $mode = \PDO::FETCH_ASSOC): \Generator
+    {
+        $statement = $db->query($sql, $mode);
+        if ($statement === false) {
+            throw new \RuntimeException('No se pudo leer la base de datos para la copia.');
+        }
+        foreach ($statement as $row) {
+            yield $row;
         }
     }
 }

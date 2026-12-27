@@ -1,15 +1,5 @@
--- ============================================
--- RolPlay EDU - Database Schema Completo
--- Versión: 2.0
--- Fecha: 2026-03-09
--- Incluye todas las tablas y columnas reales del sistema
--- ============================================
-
-CREATE DATABASE IF NOT EXISTS rolplay_edu
-CHARACTER SET utf8mb4
-COLLATE utf8mb4_unicode_ci;
-
-USE rolplay_edu;
+-- RolPlay EDU: esquema completo para una instalación nueva.
+-- Impórtalo en una base de datos vacía. Para actualizar una existente usa scripts/migrate.php.
 
 -- ============================================
 -- Tabla: users
@@ -114,11 +104,13 @@ CREATE TABLE sessions (
     completed_at TIMESTAMP NULL,
     scores_json TEXT NOT NULL,
     final_score INT DEFAULT 0,
+    score_percent DECIMAL(5,2) NULL,
+    skills_percent_json TEXT NULL,
     decisions_count INT DEFAULT 0,
     completion_percentage DECIMAL(5,2) DEFAULT 0.00,
     status ENUM('pending', 'in_progress', 'completed') DEFAULT 'pending',
     program_id INT NULL COMMENT 'Programa asociado (sesiones dinámicas)',
-    context_json TEXT NULL,
+    context_json MEDIUMTEXT NULL,
     current_stage INT DEFAULT 0,
     stage1_json TEXT NULL,
     stage2_json TEXT NULL,
@@ -253,29 +245,30 @@ CREATE TABLE system_settings (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================
--- Vista: user_performance
+-- Tabla: login_attempts
 -- ============================================
-CREATE OR REPLACE VIEW user_performance AS
-SELECT
-    u.id AS user_id,
-    u.name,
-    u.email,
-    u.ficha,
-    COUNT(DISTINCT s.id) AS total_sessions,
-    COUNT(DISTINCT CASE WHEN s.completed_at IS NOT NULL THEN s.id END) AS completed_sessions,
-    ROUND(AVG(s.final_score), 2) AS average_score,
-    MAX(s.final_score) AS best_score,
-    COUNT(DISTINCT ua.achievement_id) AS achievements_count,
-    COALESCE(us.total_points, 0) AS total_points
-FROM users u
-LEFT JOIN sessions s ON u.id = s.user_id
-LEFT JOIN user_achievements ua ON u.id = ua.user_id
-LEFT JOIN user_stats us ON u.id = us.user_id
-WHERE u.role = 'aprendiz'
-GROUP BY u.id, u.name, u.email, u.ficha, us.total_points;
+CREATE TABLE login_attempts (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    account_key CHAR(64) NOT NULL COMMENT 'SHA-256 del correo en minúsculas',
+    ip VARCHAR(45) NOT NULL,
+    attempted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_account_time (account_key, attempted_at),
+    INDEX idx_ip_time (ip, attempted_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================
--- NOTA: Los datos se cargan desde los seeders:
---   database/seeders/seed_achievements.sql
---   database/seeders/seed_test_data.sql
+-- Tabla: schema_migrations
 -- ============================================
+CREATE TABLE schema_migrations (
+    name VARCHAR(190) NOT NULL PRIMARY KEY,
+    applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO schema_migrations (name) VALUES
+    ('000_system_settings'),
+    ('001_login_attempts'),
+    ('002_session_score_percent'),
+    ('003_session_status'),
+    ('004_repair_scenario_quotes'),
+    ('005_unreachable_achievements'),
+    ('006_achievement_icons');

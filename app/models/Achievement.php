@@ -5,621 +5,297 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Core\Model;
-use App\Models\SystemSetting;
+use App\Services\SkillName;
 
-/**
- * Modelo Achievement: gestiona logros desbloqueables
- * RF-018: Sistema de Logros y Gamificación
- */
 final class Achievement extends Model
 {
-    /**
-     * Obtiene todos los logros disponibles
-     */
+    public const array CATEGORIES = ['progreso', 'excelencia', 'social', 'especial', 'general'];
+    /** Iconos disponibles en el sprite propio. */
+    public const array ICONS = ['trophy', 'star', 'medal', 'flag', 'flame', 'compass', 'clock', 'sun', 'moon', 'users', 'message', 'bulb', 'laptop', 'store', 'heart', 'factory', 'leaf', 'check', 'graduation', 'award'];
+    /** Requisitos que el sistema sabe comprobar. */
+    public const array REQUIREMENTS = [
+        'sessions_completed' => 'Simulaciones completadas',
+        'avg_score' => 'Promedio general sobre 100',
+        'best_score' => 'Mejor resultado sobre 100',
+        'streak' => 'Simulaciones seguidas con 80 o más',
+        'competence_comunicacion' => 'Promedio en comunicación',
+        'competence_liderazgo' => 'Promedio en liderazgo',
+        'competence_trabajo_equipo' => 'Promedio en trabajo en equipo',
+        'competence_toma_decisiones' => 'Promedio en toma de decisiones',
+        'all_competences' => 'Promedio mínimo en las cuatro competencias',
+        'areas_explored' => 'Áreas diferentes completadas',
+        'area_tecnologia' => 'Escenarios de tecnología',
+        'area_comercio' => 'Escenarios de comercio',
+        'area_salud' => 'Escenarios de salud',
+        'area_industrial' => 'Escenarios industriales',
+        'area_agropecuario' => 'Escenarios agropecuarios',
+        'difficulty_basico' => 'Escenarios de nivel básico',
+        'difficulty_intermedio' => 'Escenarios de nivel intermedio',
+        'difficulty_avanzado' => 'Escenarios de nivel avanzado',
+        'completion_time' => 'Completar una simulación en máximo N minutos',
+        'early_bird' => 'Simulaciones terminadas antes de las 8:00 a. m.',
+        'night_owl' => 'Simulaciones terminadas después de las 10:00 p. m.',
+        'achievements_unlocked' => 'Logros desbloqueados',
+        'total_achievement_points' => 'Puntos obtenidos con logros',
+        'first_login' => 'Primer ingreso',
+        'profile_complete' => 'Perfil completo (con ficha)',
+    ];
+
+    private const string COLUMNS = 'a.id, a.name, a.description, a.icon, a.category, a.requirement_type, a.requirement_value, a.points, a.is_active';
+    private const array SKILLS = ['comunicacion', 'liderazgo', 'trabajo_equipo', 'toma_decisiones'];
+    private const int STREAK_MIN = 80;
+
+    /** @return list<array<string, mixed>> */
     public function getAll(): array
     {
-        $query = "
-            SELECT
-                id,
-                name,
-                description,
-                icon,
-                category,
-                requirement_type,
-                requirement_value,
-                points,
-                is_active,
-                created_at
-            FROM achievements
-            ORDER BY is_active DESC, category, points ASC
-        ";
-
-        return $this->query($query)->fetchAll();
+        return $this->fetchAll('SELECT ' . self::COLUMNS . ' FROM achievements a ORDER BY a.is_active DESC, a.category, a.points');
     }
 
-    /**
-     * Obtiene un logro por ID
-     */
+    /** @return array<string, mixed>|null */
     public function findById(int $id): ?array
     {
-        $query = "
-            SELECT
-                id,
-                name,
-                description,
-                icon,
-                category,
-                requirement_type,
-                requirement_value,
-                points,
-                is_active,
-                created_at
-            FROM achievements
-            WHERE id = :id
-        ";
-
-        $result = $this->query($query, ['id' => $id])->fetch();
-        return $result ?: null;
+        return $this->fetchOne('SELECT ' . self::COLUMNS . ' FROM achievements a WHERE a.id = :id', ['id' => $id]);
     }
 
-    /**
-     * Obtiene logros de un usuario específico
-     */
-    public function getUserAchievements(int $userId): array
-    {
-        $query = "
-            SELECT
-                a.id,
-                a.name,
-                a.description,
-                a.icon,
-                a.category,
-                a.points,
-                ua.unlocked_at,
-                1 as is_unlocked
-            FROM achievements a
-            INNER JOIN user_achievements ua ON a.id = ua.achievement_id
-            WHERE ua.user_id = :user_id
-            ORDER BY ua.unlocked_at DESC
-        ";
-
-        return $this->query($query, ['user_id' => $userId])->fetchAll();
-    }
-
-    /**
-     * Obtiene todos los logros con estado de desbloqueo para un usuario
-     */
+    /** @return list<array<string, mixed>> */
     public function getAllWithUserStatus(int $userId): array
     {
-        $query = "
-            SELECT
-                a.id,
-                a.name,
-                a.description,
-                a.icon,
-                a.category,
-                a.requirement_type,
-                a.requirement_value,
-                a.points,
-                ua.unlocked_at,
-                CASE WHEN ua.achievement_id IS NOT NULL THEN 1 ELSE 0 END as is_unlocked
-            FROM achievements a
-            LEFT JOIN user_achievements ua ON a.id = ua.achievement_id AND ua.user_id = :user_id
-            WHERE a.is_active = 1
-            ORDER BY is_unlocked DESC, a.category, a.points ASC
-        ";
-
-        return $this->query($query, ['user_id' => $userId])->fetchAll();
+        return $this->fetchAll(
+            'SELECT ' . self::COLUMNS . ', ua.unlocked_at, ua.id IS NOT NULL AS is_unlocked
+             FROM achievements a LEFT JOIN user_achievements ua ON ua.achievement_id = a.id AND ua.user_id = :id
+             WHERE a.is_active = 1 OR ua.id IS NOT NULL
+             ORDER BY is_unlocked DESC, a.category, a.points',
+            ['id' => $userId],
+        );
     }
 
-    /**
-     * Verifica si un usuario tiene un logro desbloqueado
-     */
     public function hasUnlocked(int $userId, int $achievementId): bool
     {
-        $query = "
-            SELECT COUNT(*) as count
-            FROM user_achievements
-            WHERE user_id = :user_id AND achievement_id = :achievement_id
-        ";
-
-        $result = $this->query($query, [
-            'user_id' => $userId,
-            'achievement_id' => $achievementId,
-        ])->fetch();
-
-        return ((int) ($result['count'] ?? 0)) > 0;
+        return $this->fetchOne('SELECT id FROM user_achievements WHERE user_id = :user AND achievement_id = :achievement', ['user' => $userId, 'achievement' => $achievementId]) !== null;
     }
 
-    /**
-     * Desbloquea un logro para un usuario
-     */
-    public function unlock(int $userId, int $achievementId): bool
+    /** @return list<array<string, mixed>> Logros obtenidos al cerrar una partida */
+    public function unlockedSince(int $userId, string $moment): array
     {
-        // Verificar si ya está desbloqueado
-        if ($this->hasUnlocked($userId, $achievementId)) {
-            return false;
-        }
-
-        // Obtener puntos del logro
-        $achievement = $this->findById($achievementId);
-        if (!$achievement) {
-            return false;
-        }
-
-        $query = "
-            INSERT INTO user_achievements (user_id, achievement_id, unlocked_at)
-            VALUES (:user_id, :achievement_id, NOW())
-        ";
-
-        $success = $this->query($query, [
-            'user_id' => $userId,
-            'achievement_id' => $achievementId,
-        ]);
-
-        // Actualizar puntos del usuario en user_stats
-        if ($success) {
-            try {
-                $this->addPointsToUser($userId, (int) $achievement['points']);
-            } catch (\Throwable $e) {
-                error_log("Achievement addPointsToUser error: " . $e->getMessage());
-            }
-        }
-
-        return (bool) $success;
+        return $this->fetchAll(
+            'SELECT ' . self::COLUMNS . ' FROM achievements a INNER JOIN user_achievements ua ON ua.achievement_id = a.id
+             WHERE ua.user_id = :id AND ua.unlocked_at BETWEEN :from AND :until + INTERVAL 1 MINUTE ORDER BY a.points DESC',
+            ['id' => $userId, 'from' => $moment, 'until' => $moment],
+        );
     }
 
-    /**
-     * Agrega puntos al usuario en user_stats
-     */
-    private function addPointsToUser(int $userId, int $points): void
-    {
-        // Nota: con PDO::ATTR_EMULATE_PREPARES=false no se puede repetir un named param.
-        // Se usa VALUES(total_points) en ON DUPLICATE KEY UPDATE para evitar el duplicado.
-        $query = "
-            INSERT INTO user_stats (user_id, total_points, achievements_unlocked)
-            VALUES (:user_id, :points, 1)
-            ON DUPLICATE KEY UPDATE
-                total_points = total_points + VALUES(total_points),
-                achievements_unlocked = achievements_unlocked + 1
-        ";
-
-        $this->query($query, [
-            'user_id' => $userId,
-            'points' => $points,
-        ]);
-    }
-
-    /**
-     * Verifica y desbloquea logros automáticamente para un usuario
-     * Esta función se debe llamar después de cada sesión completada
-     */
+    /** @return list<array<string, mixed>> Logros nuevos */
     public function checkAndUnlockAchievements(int $userId): array
     {
         if (SystemSetting::get('gamification_achievements_enabled', '1') !== '1') {
             return [];
         }
 
-        $unlockedAchievements = [];
+        $pending = $this->fetchAll(
+            'SELECT ' . self::COLUMNS . ' FROM achievements a LEFT JOIN user_achievements ua ON ua.achievement_id = a.id AND ua.user_id = :id
+             WHERE a.is_active = 1 AND ua.id IS NULL ORDER BY a.id',
+            ['id' => $userId],
+        );
+        $metrics = $this->metrics($userId);
+        $unlocked = [];
 
-        // Obtener estadísticas del usuario
-        $stats = $this->getUserStats($userId);
-
-        // Obtener todos los logros activos que no están desbloqueados
-        $query = "
-            SELECT a.*
-            FROM achievements a
-            LEFT JOIN user_achievements ua ON a.id = ua.achievement_id AND ua.user_id = :user_id
-            WHERE a.is_active = 1 AND ua.achievement_id IS NULL
-        ";
-
-        $achievements = $this->query($query, ['user_id' => $userId])->fetchAll();
-
-        // Verificar cada logro
-        foreach ($achievements as $achievement) {
-            try {
-                if ($this->meetsRequirement($stats, $achievement)) {
-                    if ($this->unlock($userId, (int) $achievement['id'])) {
-                        $unlockedAchievements[] = $achievement;
-
-                        // Actualizar stats locales para que el siguiente logro en el bucle 
-                        // pueda depender de uno recién desbloqueado (chained achievements)
-                        $stats['achievements_unlocked'] = (int) ($stats['achievements_unlocked'] ?? 0) + 1;
-                        $stats['total_points'] = (int) ($stats['total_points'] ?? 0) + (int) ($achievement['points'] ?? 0);
-                    }
-                }
-            } catch (\Throwable $e) {
-                error_log("Achievement unlock error [{$achievement['id']}]: " . $e->getMessage());
+        foreach ($pending as $achievement) {
+            if (!self::meets($metrics, (string) $achievement['requirement_type'], (int) $achievement['requirement_value'])) {
+                continue;
+            }
+            $inserted = $this->query(
+                'INSERT IGNORE INTO user_achievements (user_id, achievement_id) VALUES (:user, :achievement)',
+                ['user' => $userId, 'achievement' => (int) $achievement['id']],
+            )->rowCount();
+            if ($inserted === 1) {
+                $unlocked[] = $achievement;
+                // Un logro recién obtenido puede desbloquear los de colección.
+                $metrics['achievements_unlocked']++;
+                $metrics['total_achievement_points'] += (int) $achievement['points'];
             }
         }
 
-        return $unlockedAchievements;
-    }
-
-    /**
-     * Obtiene estadísticas del usuario para verificar logros
-     */
-    private function getUserStats(int $userId): array
-    {
-        // Se cruza user_stats con promedios reales de sesiones para mayor robustez
-        $query = "
-            SELECT
-                us.total_sessions,
-                us.completed_sessions,
-                us.total_points,
-                us.achievements_unlocked,
-                COALESCE(sub.avg_score, 0) as avg_score,
-                COALESCE(sub.best_score, 0) as best_score,
-                COALESCE(sub.max_streak, 0) as streak,
-                COALESCE(sub.areas_count, 0) as areas_explored,
-                -- Agregamos scores por competencia desde el JSON de sesiones
-                COALESCE(sub.avg_comunicacion, 0) as competence_comunicacion,
-                COALESCE(sub.avg_liderazgo, 0) as competence_liderazgo,
-                COALESCE(sub.avg_trabajo_equipo, 0) as competence_trabajo_equipo,
-                COALESCE(sub.avg_toma_decisiones, 0) as competence_toma_decisiones
-            FROM user_stats us
-            LEFT JOIN (
-                SELECT 
-                    user_id,
-                    AVG(final_score) as avg_score,
-                    MAX(final_score) as best_score,
-                    COUNT(DISTINCT CASE WHEN scenario_id IS NOT NULL THEN (SELECT area FROM scenarios WHERE id = scenario_id) END) as areas_count,
-                    -- Mock de racha (simplificado: sesiones con >80% seguidas es difícil en SQL puro, usamos conteo de sesiones excelentes)
-                    COUNT(CASE WHEN final_score >= 80 THEN 1 END) as max_streak,
-                    AVG(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(scores_json, '$.comunicacion')), '')) as avg_comunicacion,
-                    AVG(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(scores_json, '$.liderazgo')), '')) as avg_liderazgo,
-                    AVG(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(scores_json, '$.trabajo_equipo')), '')) as avg_trabajo_equipo,
-                    AVG(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(scores_json, '$.toma_decisiones')), '')) as avg_toma_decisiones
-                FROM sessions
-                WHERE user_id = :user_id
-                GROUP BY user_id
-            ) sub ON sub.user_id = us.user_id
-            WHERE us.user_id = :user_id2
-        ";
-
-        $result = $this->query($query, ['user_id' => $userId, 'user_id2' => $userId])->fetch();
-
-        if (!$result) {
-            // Fallback si no hay registro en user_stats aún
-            return [
-                'total_sessions' => 0,
-                'completed_sessions' => 0,
-                'total_points' => 0,
-                'achievements_unlocked' => 0,
-                'avg_score' => 0,
-                'best_score' => 0,
-                'streak' => 0,
-                'areas_explored' => 0
-            ];
+        if ($unlocked !== []) {
+            (new UserStats())->recalculateForUser($userId);
         }
 
-        return $result;
+        return $unlocked;
     }
 
-    /**
-     * Verifica si el usuario cumple con el requisito de un logro
-     */
-    private function meetsRequirement(array $stats, array $achievement): bool
+    /** @return list<array<string, mixed>> */
+    public function rankingByPoints(int $limit): array
     {
-        $type = $achievement['requirement_type'];
-        $value = (int) $achievement['requirement_value'];
-
-        switch ($type) {
-            case 'sessions_completed':
-                return ((int) ($stats['completed_sessions'] ?? 0)) >= $value;
-
-            case 'total_sessions':
-                return ((int) ($stats['total_sessions'] ?? 0)) >= $value;
-
-            case 'avg_score':
-                return ((float) ($stats['avg_score'] ?? 0)) >= $value;
-
-            case 'best_score':
-                return ((int) ($stats['best_score'] ?? 0)) >= $value;
-
-            case 'total_points':
-            case 'total_achievement_points':
-                return ((int) ($stats['total_points'] ?? 0)) >= $value;
-
-            case 'achievements_count':
-            case 'achievements_unlocked':
-                return ((int) ($stats['achievements_unlocked'] ?? 0)) >= $value;
-
-            case 'competence_comunicacion':
-                return ((float) ($stats['competence_comunicacion'] ?? 0)) >= $value;
-
-            case 'competence_liderazgo':
-                return ((float) ($stats['competence_liderazgo'] ?? 0)) >= $value;
-
-            case 'competence_trabajo_equipo':
-                return ((float) ($stats['competence_trabajo_equipo'] ?? 0)) >= $value;
-
-            case 'competence_toma_decisiones':
-                return ((float) ($stats['competence_toma_decisiones'] ?? 0)) >= $value;
-
-            case 'all_competences':
-                return ((float) ($stats['competence_comunicacion'] ?? 0)) >= $value &&
-                    ((float) ($stats['competence_liderazgo'] ?? 0)) >= $value &&
-                    ((float) ($stats['competence_trabajo_equipo'] ?? 0)) >= $value &&
-                    ((float) ($stats['competence_toma_decisiones'] ?? 0)) >= $value;
-
-            case 'areas_explored':
-                return ((int) ($stats['areas_explored'] ?? 0)) >= $value;
-
-            case 'streak':
-                return ((int) ($stats['streak'] ?? 0)) >= $value;
-
-            case 'first_login':
-                return true; // Si está jugando, ya se logueó
-
-            case 'profile_complete':
-                // Requisito básico: si tiene nombre y email ya es bastante "completo"
-                return true;
-
-            default:
-                // Otros requisitos manuales o específicos (interactions_count, early_bird, etc.)
-                // Por ahora retornamos false para no regalar logros no implementados
-                return false;
-        }
+        return $this->fetchAll(
+            'SELECT u.id, u.name, u.ficha, us.total_points AS value, us.completed_sessions, us.achievements_unlocked
+             FROM users u INNER JOIN user_stats us ON us.user_id = u.id
+             WHERE u.role = "aprendiz" AND u.active = 1 AND us.total_points > 0
+             ORDER BY us.total_points DESC, us.achievements_unlocked DESC, u.id LIMIT :limit',
+            ['limit' => $limit],
+        );
     }
 
-    /**
-     * Obtiene el ranking de usuarios por puntos totales
-     */
-    public function getRanking(int $limit = 10): array
+    /** @return list<array<string, mixed>> */
+    public function rankingByDynamicSessions(int $limit): array
     {
-        $query = "
-            SELECT
-                u.id,
-                u.name,
-                u.email,
-                u.ficha,
-                us.total_points,
-                us.achievements_unlocked,
-                COUNT(DISTINCT s.id) as total_sessions,
-                COALESCE(AVG(s.final_score), 0) as avg_score
-            FROM users u
-            INNER JOIN user_stats us ON u.id = us.user_id
-            LEFT JOIN sessions s ON u.id = s.user_id
-            WHERE u.role = 'aprendiz' AND us.total_points > 0
-            GROUP BY u.id, u.name, u.email, u.ficha, us.total_points, us.achievements_unlocked
-            ORDER BY us.total_points DESC, us.achievements_unlocked DESC
-            LIMIT :limit
-        ";
-
-        return $this->query($query, ['limit' => $limit])->fetchAll();
+        return $this->fetchAll(
+            'SELECT u.id, u.name, u.ficha, ROUND(AVG(s.score_percent), 1) AS value, COUNT(s.id) AS completed_sessions, COALESCE(MAX(us.achievements_unlocked), 0) AS achievements_unlocked
+             FROM users u INNER JOIN sessions s ON s.user_id = u.id AND s.is_dynamic = 1 AND s.status = "completed" AND s.score_percent IS NOT NULL
+             LEFT JOIN user_stats us ON us.user_id = u.id
+             WHERE u.role = "aprendiz" AND u.active = 1
+             GROUP BY u.id, u.name, u.ficha ORDER BY value DESC, completed_sessions DESC, u.id LIMIT :limit',
+            ['limit' => $limit],
+        );
     }
 
-    /**
-     * Obtiene el ranking por competencia específica
-     */
-    public function getRankingByCompetence(string $competence, int $limit = 10): array
+    /** @return list<array<string, mixed>> */
+    public function rankingBySkill(string $skill, int $limit): array
     {
-        $validCompetences = ['comunicacion', 'liderazgo', 'trabajo_equipo', 'toma_decisiones'];
-        if (!in_array($competence, $validCompetences, true)) {
-            return [];
-        }
+        $path = '$.' . json_encode($skill, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 
-        $query = "
-            SELECT
-                u.id,
-                u.name,
-                u.email,
-                u.ficha,
-                COALESCE(AVG(JSON_EXTRACT(s.scores_json, '$.{$competence}')), 0) as avg_competence_score,
-                COUNT(DISTINCT s.id) as total_sessions
-            FROM users u
-            INNER JOIN sessions s ON u.id = s.user_id
-            WHERE u.role = 'aprendiz' AND s.scores_json IS NOT NULL
-            GROUP BY u.id, u.name, u.email, u.ficha
-            HAVING avg_competence_score > 0
-            ORDER BY avg_competence_score DESC
-            LIMIT :limit
-        ";
-
-        return $this->query($query, ['limit' => $limit])->fetchAll();
+        return $this->fetchAll(
+            'SELECT u.id, u.name, u.ficha, ROUND(AVG(CAST(JSON_EXTRACT(s.skills_percent_json, :path1) AS DECIMAL(6,2))), 1) AS value,
+                    COUNT(s.id) AS completed_sessions, COALESCE(MAX(us.achievements_unlocked), 0) AS achievements_unlocked
+             FROM users u INNER JOIN sessions s ON s.user_id = u.id AND s.skills_percent_json IS NOT NULL
+             LEFT JOIN user_stats us ON us.user_id = u.id
+             WHERE u.role = "aprendiz" AND u.active = 1 AND JSON_EXTRACT(s.skills_percent_json, :path2) IS NOT NULL
+             GROUP BY u.id, u.name, u.ficha ORDER BY value DESC, completed_sessions DESC, u.id LIMIT :limit',
+            ['path1' => $path, 'path2' => $path, 'limit' => $limit],
+        );
     }
 
-    /**
-     * Obtiene el ranking por soft skill dinámica específica
-     * Trabaja con cualquier nombre de soft skill almacenado en scores_json
-     *
-     * @param string $softSkillName Nombre de la soft skill (ej: "Comunicación Efectiva")
-     * @param int $limit Número máximo de resultados
-     * @return array Ranking de usuarios por esa soft skill
-     */
-    public function getRankingByDynamicSoftSkill(string $softSkillName, int $limit = 10): array
+    /** @return list<string> */
+    public function rankableSkills(): array
     {
-        if (empty($softSkillName)) {
-            return [];
-        }
-
-        // Usar JSON_EXTRACT para buscar la clave dinámica en el JSON
-        $query = "
-            SELECT
-                u.id,
-                u.name,
-                u.email,
-                u.ficha,
-                u.programa,
-                COALESCE(AVG(JSON_EXTRACT(s.scores_json, :json_path)), 0) as avg_skill_score,
-                COUNT(DISTINCT s.id) as total_sessions
-            FROM users u
-            INNER JOIN sessions s ON u.id = s.user_id
-            WHERE u.role = 'aprendiz'
-              AND s.status = 'completed'
-              AND s.scores_json IS NOT NULL
-              AND JSON_EXTRACT(s.scores_json, :json_path) IS NOT NULL
-            GROUP BY u.id, u.name, u.email, u.ficha, u.programa
-            HAVING avg_skill_score > 0
-            ORDER BY avg_skill_score DESC
-            LIMIT :limit
-        ";
-
-        $jsonPath = '$.' . json_encode($softSkillName, JSON_UNESCAPED_UNICODE);
-        $jsonPath = trim($jsonPath, '"'); // Remover comillas extras
-
-        return $this->query($query, [
-            'json_path' => $jsonPath,
-            'limit' => $limit
-        ])->fetchAll();
+        return array_values(array_unique([...self::SKILLS, ...array_map(SkillName::canonical(...), (new ProgramSoftSkill())->distinctNames())]));
     }
 
-    /**
-     * Obtiene todas las soft skills únicas usadas en sesiones completadas
-     * Útil para generar filtros de ranking
-     *
-     * @return array Lista de nombres de soft skills únicas
-     */
-    public function getAllUniqueSoftSkills(): array
-    {
-        $query = "
-            SELECT DISTINCT pss.soft_skill_name
-            FROM program_soft_skills pss
-            INNER JOIN programs p ON pss.program_id = p.id
-            WHERE p.soft_skills_generated = 1
-            ORDER BY pss.soft_skill_name ASC
-        ";
-
-        $result = $this->query($query)->fetchAll();
-        return array_column($result, 'soft_skill_name');
-    }
-
-    /**
-     * Obtiene el ranking global consolidado por soft skills dinámicas
-     * Calcula el promedio de todas las soft skills de cada usuario
-     *
-     * @param int $limit Número máximo de resultados
-     * @return array Ranking consolidado
-     */
-    public function getRankingConsolidatedSoftSkills(int $limit = 10): array
-    {
-        $query = "
-            SELECT
-                u.id,
-                u.name,
-                u.email,
-                u.ficha,
-                u.programa,
-                COUNT(DISTINCT s.id) as total_sessions,
-                COALESCE(AVG(s.final_score), 0) as avg_total_score,
-                COALESCE(us.total_points, 0) as total_points,
-                COALESCE(us.achievements_unlocked, 0) as achievements_unlocked
-            FROM users u
-            INNER JOIN sessions s ON u.id = s.user_id
-            LEFT JOIN user_stats us ON u.id = us.user_id
-            WHERE u.role = 'aprendiz'
-              AND s.status = 'completed'
-              AND s.is_dynamic = 1
-            GROUP BY u.id, u.name, u.email, u.ficha, u.programa, us.total_points, us.achievements_unlocked
-            HAVING avg_total_score > 0
-            ORDER BY avg_total_score DESC, total_points DESC
-            LIMIT :limit
-        ";
-
-        return $this->query($query, ['limit' => $limit])->fetchAll();
-    }
-
-    /**
-     * Crea un nuevo logro (admin/instructor)
-     */
+    /** @param array<string, mixed> $data */
     public function create(array $data): int
     {
-        $query = "
-            INSERT INTO achievements (
-                name,
-                description,
-                icon,
-                category,
-                requirement_type,
-                requirement_value,
-                points,
-                is_active
-            ) VALUES (
-                :name,
-                :description,
-                :icon,
-                :category,
-                :requirement_type,
-                :requirement_value,
-                :points,
-                :is_active
-            )
-        ";
-
-        $this->query($query, [
-            'name' => $data['name'],
-            'description' => $data['description'],
-            'icon' => $data['icon'] ?? 'fa-trophy',
-            'category' => $data['category'] ?? 'general',
-            'requirement_type' => $data['requirement_type'],
-            'requirement_value' => $data['requirement_value'],
-            'points' => $data['points'] ?? 100,
-            'is_active' => $data['is_active'] ?? 1,
-        ]);
+        $this->query(
+            'INSERT INTO achievements (name, description, icon, category, requirement_type, requirement_value, points, is_active)
+             VALUES (:name, :description, :icon, :category, :requirement_type, :requirement_value, :points, :is_active)',
+            $data,
+        );
 
         return (int) $this->db->lastInsertId();
     }
 
-    /**
-     * Actualiza un logro existente
-     */
-    public function update(int $id, array $data): bool
+    /** @param array<string, mixed> $data */
+    public function update(int $id, array $data): void
     {
-        $query = "
-            UPDATE achievements SET
-                name = :name,
-                description = :description,
-                icon = :icon,
-                category = :category,
-                requirement_type = :requirement_type,
-                requirement_value = :requirement_value,
-                points = :points,
-                is_active = :is_active
-            WHERE id = :id
-        ";
-
-        $this->query($query, [
-            'id' => $id,
-            'name' => $data['name'],
-            'description' => $data['description'],
-            'icon' => $data['icon'],
-            'category' => $data['category'],
-            'requirement_type' => $data['requirement_type'],
-            'requirement_value' => $data['requirement_value'],
-            'points' => $data['points'],
-            'is_active' => $data['is_active'] ?? 1,
-        ]);
-        return true;
+        $this->query(
+            'UPDATE achievements SET name = :name, description = :description, icon = :icon, category = :category,
+                    requirement_type = :requirement_type, requirement_value = :requirement_value, points = :points, is_active = :is_active
+             WHERE id = :id',
+            [...$data, 'id' => $id],
+        );
     }
 
-    /**
-     * Elimina (desactiva) un logro
-     */
-    public function delete(int $id): bool
+    public function deactivate(int $id): void
     {
-        $query = "UPDATE achievements SET is_active = 0 WHERE id = :id";
-        $this->query($query, ['id' => $id]);
-        return true;
+        $this->query('UPDATE achievements SET is_active = 0 WHERE id = :id', ['id' => $id]);
     }
 
-    /**
-     * Obtiene estadísticas generales de logros
-     */
+    /** @return array<string, mixed> */
     public function getStats(): array
     {
-        $query = "
-            SELECT
-                COUNT(*) as total_achievements,
-                COUNT(DISTINCT category) as total_categories,
-                SUM(points) as total_possible_points,
-                (SELECT COUNT(DISTINCT user_id) FROM user_achievements) as users_with_achievements,
-                (SELECT COUNT(*) FROM user_achievements) as total_unlocks
-            FROM achievements
-            WHERE is_active = 1
-        ";
+        return $this->fetchOne(
+            'SELECT COUNT(*) AS total_achievements, COALESCE(SUM(points), 0) AS total_possible_points,
+                    (SELECT COUNT(DISTINCT user_id) FROM user_achievements) AS users_with_achievements,
+                    (SELECT COUNT(*) FROM user_achievements) AS total_unlocks
+             FROM achievements WHERE is_active = 1',
+        ) ?? [];
+    }
 
-        $result = $this->query($query)->fetch();
-        return $result ?: [];
+    /** @param array<string, int|float> $metrics */
+    private static function meets(array $metrics, string $type, int $value): bool
+    {
+        if (!array_key_exists($type, $metrics)) {
+            return false;
+        }
+
+        return $type === 'completion_time' ? $metrics[$type] <= $value : $metrics[$type] >= $value;
+    }
+
+    /** @return array<string, int|float> */
+    private function metrics(int $userId): array
+    {
+        $rows = $this->fetchAll(
+            'SELECT s.score_percent, s.skills_percent_json, sc.area, sc.difficulty, HOUR(s.completed_at) AS hour,
+                    TIMESTAMPDIFF(SECOND, s.started_at, s.completed_at) / 60 AS minutes
+             FROM sessions s LEFT JOIN scenarios sc ON sc.id = s.scenario_id
+             WHERE s.user_id = :id AND s.status = "completed" ORDER BY s.completed_at, s.id',
+            ['id' => $userId],
+        );
+        $collected = $this->fetchOne(
+            'SELECT COUNT(*) AS total, COALESCE(SUM(a.points), 0) AS points FROM user_achievements ua INNER JOIN achievements a ON a.id = ua.achievement_id WHERE ua.user_id = :id',
+            ['id' => $userId],
+        ) ?? [];
+        $user = $this->fetchOne('SELECT ficha FROM users WHERE id = :id', ['id' => $userId]) ?? [];
+
+        $metrics = array_fill_keys(array_keys(self::REQUIREMENTS), 0);
+        $metrics['completion_time'] = PHP_INT_MAX;
+        $percents = $skills = $areas = [];
+        $streak = 0;
+        foreach ($rows as $row) {
+            if ($row['score_percent'] !== null) {
+                $percents[] = (float) $row['score_percent'];
+                $streak = $row['score_percent'] >= self::STREAK_MIN ? $streak + 1 : 0;
+                $metrics['streak'] = max($metrics['streak'], $streak);
+            }
+            foreach (self::decode($row['skills_percent_json']) as $skill => $percent) {
+                $skills[$skill][] = (float) $percent;
+            }
+            if ($row['area'] !== null) {
+                $area = self::areaKey((string) $row['area']);
+                $areas[$area] = ($areas[$area] ?? 0) + 1;
+            }
+            if ($row['difficulty'] !== null) {
+                $metrics['difficulty_' . $row['difficulty']]++;
+            }
+            if ($row['minutes'] !== null) {
+                $metrics['completion_time'] = min($metrics['completion_time'], (float) $row['minutes']);
+            }
+            $metrics['early_bird'] += $row['hour'] !== null && $row['hour'] < 8 ? 1 : 0;
+            $metrics['night_owl'] += $row['hour'] !== null && $row['hour'] >= 22 ? 1 : 0;
+        }
+
+        foreach ($areas as $area => $count) {
+            if (isset($metrics['area_' . $area])) {
+                $metrics['area_' . $area] = $count;
+            }
+        }
+        foreach (self::SKILLS as $skill) {
+            $metrics['competence_' . $skill] = isset($skills[$skill]) ? array_sum($skills[$skill]) / count($skills[$skill]) : 0;
+        }
+
+        return [
+            ...$metrics,
+            'sessions_completed' => count($rows),
+            'avg_score' => $percents === [] ? 0 : array_sum($percents) / count($percents),
+            'best_score' => $percents === [] ? 0 : max($percents),
+            'areas_explored' => count($areas),
+            'all_competences' => min(array_map(static fn(string $s): int|float => $metrics['competence_' . $s], self::SKILLS)),
+            'achievements_unlocked' => (int) $collected['total'],
+            'total_achievement_points' => (int) $collected['points'],
+            'first_login' => 1,
+            'profile_complete' => ($user['ficha'] ?? '') !== '' ? 1 : 0,
+        ];
+    }
+
+    /** La IA escribe el área como texto libre; se agrupa en las áreas de la plataforma. */
+    private static function areaKey(string $area): string
+    {
+        $plain = strtr(mb_strtolower($area), ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u']);
+
+        return match (true) {
+            preg_match('/software|tecnolog|informatic|sistemas|\bti\b/', $plain) === 1 => 'tecnologia',
+            preg_match('/comerci|venta|servicio/', $plain) === 1 => 'comercio',
+            preg_match('/salud|enfermer|clinic/', $plain) === 1 => 'salud',
+            preg_match('/industri|produccion|manufactur/', $plain) === 1 => 'industrial',
+            preg_match('/agro|ambiental|pecuari|rural/', $plain) === 1 => 'agropecuario',
+            default => $plain,
+        };
     }
 }

@@ -5,263 +5,120 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Controller;
+use App\Core\Request;
+use App\Core\UserMessageException;
+use App\Core\Validator;
 use App\Models\InstructorReport;
 use App\Models\User;
 use App\Services\ReportService;
 
 final class InstructorController extends Controller
 {
+    private const int PER_PAGE = 15;
+
     public function dashboard(): void
     {
-        $user = $this->getAuthUser();
-        if (!$user) {
-            $this->redirect('/login');
-            return;
-        }
-
-        if (!in_array($user['role'], ['instructor', 'admin'], true)) {
-            $this->redirect('/');
-            return;
-        }
-
         $report = new InstructorReport();
-        $selectedFicha = isset($_GET['ficha']) ? $this->sanitize((string) $_GET['ficha']) : '';
-        $selectedArea = isset($_GET['area']) ? $this->sanitize((string) $_GET['area']) : '';
-
-        $summary = $report->platformSummary();
-        $aprendices = $report->aprendizPerformance(60, $selectedFicha !== '' ? $selectedFicha : null);
-        $scenarios = $report->scenarioPerformance(30, $selectedArea !== '' ? $selectedArea : null);
-        $alerts = $report->lowPerformanceAlerts(2, 40.0, 20, $selectedFicha !== '' ? $selectedFicha : null);
-        $fichas = $report->availableFichas();
-        $areas = $report->availableAreas();
+        $ficha = Request::query('ficha');
+        $area = Request::query('area');
 
         $this->view('instructor/dashboard', [
-            'title' => 'Dashboard Instructor',
-            'user' => $user,
-            'summary' => $summary,
-            'aprendices' => $aprendices,
-            'scenarios' => $scenarios,
-            'alerts' => $alerts,
-            'fichas' => $fichas,
-            'areas' => $areas,
-            'selectedFicha' => $selectedFicha,
-            'selectedArea' => $selectedArea,
+            'title' => 'Seguimiento',
+            'summary' => $report->platformSummary(),
+            'learners' => $report->learnerPerformance(60, $ficha),
+            'scenarios' => $report->scenarioPerformance(30, $area),
+            'alerts' => $report->lowPerformanceAlerts(2, 40.0, 20, $ficha),
+            'fichas' => $report->availableFichas(),
+            'areas' => $report->availableAreas(),
+            'selectedFicha' => $ficha,
+            'selectedArea' => $area,
         ]);
     }
 
-    public function generateIndividualReport(string $userId): void
+    public function individualReport(string $userId): never
     {
-        $user = $this->getAuthUser();
-        if (!$user || !in_array($user['role'], ['instructor', 'admin'], true)) {
-            $this->redirect('/');
-            return;
-        }
-
-        $aprendizId = (int) $userId;
-        if ($aprendizId <= 0) {
-            $_SESSION['flash'] = [
-                'type' => 'error',
-                'message' => 'ID de aprendiz invalido',
-            ];
-            $this->redirect('/instructor');
-            return;
-        }
-
-        try {
-            $reportService = new ReportService();
-            $filepath = $reportService->generateIndividualReport($aprendizId, (int) $user['id']);
-            $this->downloadFile($filepath);
-        } catch (\Exception $e) {
-            $_SESSION['flash'] = [
-                'type' => 'error',
-                'message' => 'Error al generar reporte: ' . $e->getMessage(),
-            ];
-            $this->redirect('/instructor');
-        }
+        $this->sendReport(static fn(ReportService $s): string => $s->individual((int) $userId));
     }
 
-    public function generateGroupReport(): void
+    public function groupReport(): never
     {
-        $user = $this->getAuthUser();
-        if (!$user || !in_array($user['role'], ['instructor', 'admin'], true)) {
-            $this->redirect('/');
-            return;
-        }
-
-        $ficha = $this->sanitize((string) ($_GET['ficha'] ?? ''));
+        $ficha = Request::query('ficha');
         if ($ficha === '') {
-            $_SESSION['flash'] = [
-                'type' => 'error',
-                'message' => 'Debe especificar una ficha',
-            ];
-            $this->redirect('/instructor');
-            return;
+            $this->redirectWithFlash('/instructor', 'error', 'Elige una ficha para generar el informe.');
         }
-
-        try {
-            $reportService = new ReportService();
-            $filepath = $reportService->generateGroupReport($ficha, (int) $user['id']);
-            $this->downloadFile($filepath);
-        } catch (\Exception $e) {
-            $_SESSION['flash'] = [
-                'type' => 'error',
-                'message' => 'Error al generar reporte: ' . $e->getMessage(),
-            ];
-            $this->redirect('/instructor');
-        }
+        $this->sendReport(static fn(ReportService $s): string => $s->group($ficha));
     }
 
     public function learners(): void
     {
-        $user = $this->requireAnyRole(['instructor', 'admin']);
-        if ($user === null) {
-            return;
-        }
-
-        $userModel = new User();
-        $page = max(1, (int) ($_GET['page'] ?? 1));
-        $filters = [
-            'name' => $this->sanitize((string) ($_GET['name'] ?? '')),
-            'email' => $this->sanitize((string) ($_GET['email'] ?? '')),
-            'ficha' => $this->sanitize((string) ($_GET['ficha'] ?? '')),
-            'status' => $this->sanitize((string) ($_GET['status'] ?? '')),
-        ];
-        $perPage = 15;
-        $totalLearners = $userModel->countFilteredLearners($filters);
-        $totalPages = max(1, (int) ceil($totalLearners / $perPage));
-        $page = min($page, $totalPages);
+        $users = new User();
+        $filters = ['name' => Request::query('name'), 'email' => Request::query('email'), 'ficha' => Request::query('ficha'), 'status' => Request::query('status'), 'role' => 'aprendiz'];
+        $total = $users->countFiltered($filters);
+        $pages = max(1, (int) ceil($total / self::PER_PAGE));
+        $page = min($pages, max(1, (int) Request::query('page', '1')));
 
         $this->view('instructor/learners/index', [
-            'title' => 'Gestion de Aprendices',
-            'user' => $user,
-            'learners' => $userModel->paginateLearners($filters, $page, $perPage),
+            'title' => 'Aprendices',
+            'learners' => $users->paginate($filters, $page, self::PER_PAGE),
             'filters' => $filters,
-            'pagination' => [
-                'page' => $page,
-                'perPage' => $perPage,
-                'total' => $totalLearners,
-                'totalPages' => $totalPages,
-            ],
+            'pagination' => ['page' => $page, 'total' => $total, 'totalPages' => $pages],
         ]);
     }
 
     public function editLearner(string $id): void
     {
-        $user = $this->requireAnyRole(['instructor', 'admin']);
-        if ($user === null) {
-            return;
-        }
-
-        $learner = (new User())->findById((int) $id);
-        if (!$learner || ($learner['role'] ?? '') !== 'aprendiz') {
-            $this->redirectWithFlash('/instructor/aprendices', 'error', 'Aprendiz no encontrado.');
-            return;
-        }
-
-        $this->view('instructor/learners/edit', [
-            'title' => 'Editar Aprendiz',
-            'user' => $user,
-            'learner' => $learner,
-            'errors' => [],
-            'old' => [],
-        ]);
+        $this->view('instructor/learners/edit', ['title' => 'Editar aprendiz', 'learner' => $this->learner((int) $id)]);
     }
 
     public function updateLearner(string $id): void
     {
-        $this->csrfVerify();
-        $user = $this->requireAnyRole(['instructor', 'admin']);
-        if ($user === null) {
-            return;
+        $learner = $this->learner((int) $id);
+        $data = ['name' => Request::post('name'), 'email' => Request::post('email'), 'ficha' => Request::post('ficha')];
+        $password = Request::raw('password');
+        $active = isset($_POST['active']);
+
+        $errors = Validator::validate($data, ['name' => 'required|min:3|max:100', 'email' => 'required|email|max:150', 'ficha' => 'max:50']);
+        if ($password !== '') {
+            $errors += Validator::newPassword($password, Request::raw('password_confirmation'));
         }
 
-        $userModel = new User();
-        $learnerId = (int) $id;
-        $learner = $userModel->findById($learnerId);
-        if (!$learner || ($learner['role'] ?? '') !== 'aprendiz') {
-            $this->redirectWithFlash('/instructor/aprendices', 'error', 'Aprendiz no encontrado.');
-            return;
+        $users = new User();
+        $existing = isset($errors['email']) ? null : $users->findByEmail($data['email']);
+        if ($existing !== null && (int) $existing['id'] !== (int) $learner['id']) {
+            $errors['email'][] = 'Este correo ya lo usa otra cuenta.';
         }
-
-        $name = $this->sanitize((string) ($_POST['name'] ?? ''));
-        $email = $this->sanitize((string) ($_POST['email'] ?? ''));
-        $ficha = $this->sanitize((string) ($_POST['ficha'] ?? ''));
-        $password = (string) ($_POST['password'] ?? '');
-        $passwordConfirmation = (string) ($_POST['password_confirmation'] ?? '');
-        $active = isset($_POST['active']) ? 1 : 0;
-
-        $errors = $this->validate([
-            'name' => $name,
-            'email' => $email,
-        ], [
-            'name' => 'required|min:3|max:100',
-            'email' => 'required|email',
-        ]);
-
-        $existingUser = $userModel->findByEmail($email);
-        if ($existingUser && (int) $existingUser['id'] !== $learnerId) {
-            $errors['email'][] = 'El email ya esta registrado por otro usuario.';
-        }
-
-        if ($password !== '' && strlen($password) < 6) {
-            $errors['password'][] = 'La contrasena debe tener al menos 6 caracteres.';
-        }
-
-        if ($password !== '' && $password !== $passwordConfirmation) {
-            $errors['password_confirmation'][] = 'Las contrasenas no coinciden.';
-        }
-
-        $old = [
-            'name' => $name,
-            'email' => $email,
-            'ficha' => $ficha,
-            'active' => $active,
-        ];
 
         if ($errors !== []) {
-            $this->view('instructor/learners/edit', [
-                'title' => 'Editar Aprendiz',
-                'user' => $user,
-                'learner' => $learner,
-                'errors' => $errors,
-                'old' => $old,
-            ]);
+            http_response_code(422);
+            $this->view('instructor/learners/edit', ['title' => 'Editar aprendiz', 'learner' => $learner, 'errors' => $errors, 'old' => [...$data, 'active' => $active]]);
             return;
         }
 
-        $updateData = [
-            'name' => $name,
-            'email' => $email,
-            'ficha' => $ficha !== '' ? $ficha : null,
+        $users->update((int) $learner['id'], [
+            ...$data,
+            'ficha' => $data['ficha'] !== '' ? $data['ficha'] : null,
             'active' => $active,
-        ];
-
-        if ($password !== '') {
-            $updateData['password'] = password_hash($password, PASSWORD_DEFAULT);
-        }
-
-        $userModel->update($learnerId, $updateData);
-        $this->redirectWithFlash('/instructor/aprendices', 'success', 'Aprendiz actualizado correctamente.');
+            ...($password !== '' ? ['password' => password_hash($password, PASSWORD_DEFAULT)] : []),
+        ]);
+        $this->redirectWithFlash('/instructor/aprendices', 'success', 'Los datos del aprendiz quedaron actualizados.');
     }
 
-    private function downloadFile(string $filepath): void
+    /** @return array<string, mixed> */
+    private function learner(int $id): array
     {
-        if (!file_exists($filepath)) {
-            throw new \Exception('Archivo no encontrado');
+        $learner = (new User())->findById($id);
+
+        return $learner !== null && $learner['role'] === 'aprendiz' ? $learner : $this->notFound('No encontramos a este aprendiz.');
+    }
+
+    /** @param callable(ReportService): string $generate */
+    private function sendReport(callable $generate): never
+    {
+        try {
+            $path = $generate(new ReportService());
+        } catch (UserMessageException $error) {
+            $this->redirectWithFlash('/instructor', 'error', $error->getMessage());
         }
-
-        $filename = basename($filepath);
-
-        header('Content-Type: application/pdf');
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
-        header('Content-Length: ' . filesize($filepath));
-        header('Cache-Control: private, max-age=0, must-revalidate');
-        header('Pragma: public');
-        header('X-Content-Type-Options: nosniff');
-
-        readfile($filepath);
-        @unlink($filepath);
-
-        exit;
+        $this->sendFile($path, basename($path), deleteAfter: true);
     }
 }

@@ -8,55 +8,24 @@ use App\Core\Model;
 
 final class Decision extends Model
 {
-    /**
-     * Crea una decisión (método original para compatibilidad)
-     */
-    public function createLegacy(int $sessionId, int $stepNumber, int $optionChosen, array $scoresImpact, ?string $feedbackType): int
-    {
-        $sql = 'INSERT INTO decisions (session_id, step_number, option_chosen, scores_impact, feedback_type, timestamp)
-                VALUES (:session_id, :step_number, :option_chosen, :scores_impact, :feedback_type, NOW())';
-
-        $this->query($sql, [
-            'session_id' => $sessionId,
-            'step_number' => $stepNumber,
-            'option_chosen' => $optionChosen,
-            'scores_impact' => json_encode($scoresImpact, JSON_UNESCAPED_UNICODE),
-            'feedback_type' => $feedbackType,
-        ]);
-
-        return (int) $this->db->lastInsertId();
-    }
-
-    /**
-     * Crea una decisión (nuevo método flexible con array)
-     *
-     * @param array $data Datos de la decisión
-     * @return int ID de la decisión creada
-     */
+    /** @param array{session_id: int, stage: int, step_number: int, option_chosen: int, scores_impact: array<string, int>, feedback_type: string} $data */
     public function create(array $data): int
     {
-        $fields = [
-            'session_id' => (int)($data['session_id'] ?? 0),
-            'stage' => (int)($data['stage'] ?? 1),
-            'step_number' => (int)($data['step_number'] ?? 1),
-            'option_chosen' => (int)($data['option_chosen'] ?? 0),
-            'scores_impact' => $data['scores_impact'] ?? json_encode([]),
-            'feedback_type' => $data['feedback_type'] ?? null,
-        ];
-
-        $sql = 'INSERT INTO decisions (
-                    session_id, stage, step_number, option_chosen,
-                    scores_impact, feedback_type, timestamp
-                ) VALUES (
-                    :session_id, :stage, :step_number, :option_chosen,
-                    :scores_impact, :feedback_type, NOW()
-                )';
-
-        $this->query($sql, $fields);
+        $this->query(
+            'INSERT INTO decisions (session_id, stage, step_number, option_chosen, scores_impact, feedback_type, timestamp)
+             VALUES (:session_id, :stage, :step_number, :option_chosen, :scores_impact, :feedback_type, NOW())',
+            [...$data, 'scores_impact' => json_encode((object) $data['scores_impact'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)],
+        );
 
         return (int) $this->db->lastInsertId();
     }
 
+    public function countBySession(int $sessionId): int
+    {
+        return (int) ($this->fetchOne('SELECT COUNT(*) AS total FROM decisions WHERE session_id = :id', ['id' => $sessionId])['total'] ?? 0);
+    }
+
+    /** @return list<array<string, mixed>> */
     public function listBySession(int $sessionId): array
     {
         $rows = $this->fetchAll(
@@ -64,38 +33,9 @@ final class Decision extends Model
              FROM decisions
              WHERE session_id = :session_id
              ORDER BY stage ASC, step_number ASC, id ASC',
-            ['session_id' => $sessionId]
+            ['session_id' => $sessionId],
         );
 
-        foreach ($rows as &$row) {
-            $decoded = json_decode((string) ($row['scores_impact'] ?? '{}'), true);
-            $row['scores_impact'] = is_array($decoded) ? $decoded : [];
-        }
-        unset($row);
-
-        return $rows;
-    }
-
-    /**
-     * Obtiene la opción elegida en una etapa específica
-     *
-     * @param int $sessionId
-     * @param int $stage Número de etapa (1, 2, 3)
-     * @return int Índice de la opción elegida (0-2)
-     */
-    public function getChoiceByStage(int $sessionId, int $stage): int
-    {
-        $row = $this->fetchOne(
-            'SELECT option_chosen FROM decisions
-             WHERE session_id = :session_id AND stage = :stage
-             ORDER BY id DESC
-             LIMIT 1',
-            [
-                'session_id' => $sessionId,
-                'stage' => $stage,
-            ]
-        );
-
-        return $row ? (int)$row['option_chosen'] : 0;
+        return array_map(static fn(array $row): array => [...$row, 'scores_impact' => self::decode($row['scores_impact'])], $rows);
     }
 }

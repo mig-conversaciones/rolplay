@@ -4,136 +4,91 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use RuntimeException;
+use App\Core\UserMessageException;
 
-/**
- * Genera escenarios IA a partir del analisis de un programa.
- * La generacion en backend se deshabilita para usar Puter.js en el navegador.
- */
+/** Valida los escenarios que el instructor genera con Puter en su navegador antes de guardarlos. */
 final class ScenarioGeneratorService
 {
-    public function generateForProgram(int $programId, int $instructorId, ?string $focus = null): int
-    {
-        throw new RuntimeException('Generacion de escenarios en backend deshabilitada. Usa Puter.js desde la interfaz.');
-    }
+    private const int MAX_STEPS = 12;
+    private const int MAX_OPTIONS = 5;
+    private const int MAX_POINTS = 10;
 
+    /**
+     * @param array<string, mixed> $payload
+     * @return array{title: string, description: string, area: string, difficulty: string, steps: list<array<string, mixed>>}
+     */
     public function validateScenarioPayload(array $payload): array
     {
-        $title = trim((string) ($payload['title'] ?? 'Escenario IA'));
-        $description = trim((string) ($payload['description'] ?? 'Escenario generado por IA'));
-        $area = trim((string) ($payload['area'] ?? 'general'));
-        $difficulty = trim((string) ($payload['difficulty'] ?? 'basico'));
-        $steps = $payload['steps'] ?? [];
-
-        if (!is_array($steps) || empty($steps)) {
-            throw new RuntimeException('El escenario no contiene pasos validos.');
+        $steps = $payload['steps'] ?? null;
+        if (!is_array($steps) || $steps === [] || count($steps) > self::MAX_STEPS) {
+            throw new UserMessageException('El escenario debe tener entre 1 y ' . self::MAX_STEPS . ' pasos. Genera uno nuevo.');
         }
 
-        $normalizedSteps = [];
-        $playableSteps = 0;
-        $totalSteps = count($steps);
-
-        foreach ($steps as $index => $step) {
+        $normalized = [];
+        $playable = 0;
+        foreach (array_values($steps) as $index => $step) {
+            $number = $index + 1;
             if (!is_array($step)) {
-                throw new RuntimeException('El paso ' . ($index + 1) . ' no tiene un formato valido.');
+                throw new UserMessageException("El paso {$number} no tiene un formato válido. Genera el escenario de nuevo.");
             }
-
-            $normalizedStep = $this->normalizeStep($step, $index + 1);
-            $optionCount = count($normalizedStep['options']);
-            $isLastStep = $index === ($totalSteps - 1);
-
-            if ($optionCount === 1) {
-                throw new RuntimeException('El paso ' . ($index + 1) . ' solo tiene una opcion valida y eso rompe la simulacion.');
+            $step = $this->normalizeStep($step, $number);
+            $options = count($step['options']);
+            if ($options === 1 || ($options === 0 && $number < count($steps))) {
+                throw new UserMessageException("El paso {$number} necesita al menos dos opciones. Genera el escenario de nuevo.");
             }
-
-            if (!$isLastStep && $optionCount < 2) {
-                throw new RuntimeException('El paso ' . ($index + 1) . ' debe tener al menos dos opciones validas.');
-            }
-
-            if ($optionCount >= 2) {
-                $playableSteps += 1;
-            }
-
-            $normalizedSteps[] = $normalizedStep;
+            $playable += $options >= 2 ? 1 : 0;
+            $normalized[] = $step;
+        }
+        if ($playable === 0) {
+            throw new UserMessageException('El escenario no tiene ninguna decisión que tomar. Genera uno nuevo.');
         }
 
-        if ($playableSteps === 0) {
-            throw new RuntimeException('El escenario no tiene pasos jugables. Debe existir al menos un paso con dos o mas opciones.');
-        }
+        $difficulty = self::clean($payload['difficulty'] ?? '', 20);
 
         return [
-            'title' => $title,
-            'description' => $description,
-            'area' => $area,
-            'difficulty' => $difficulty,
-            'steps' => $normalizedSteps,
+            'title' => self::clean($payload['title'] ?? '', 255) ?: 'Escenario generado con IA',
+            'description' => self::clean($payload['description'] ?? '', 1000) ?: 'Escenario generado con IA a partir del programa.',
+            'area' => self::clean($payload['area'] ?? '', 100) ?: 'general',
+            'difficulty' => in_array($difficulty, ['basico', 'intermedio', 'avanzado'], true) ? $difficulty : 'basico',
+            'steps' => $normalized,
         ];
     }
 
-    private function normalizeStep(array $step, int $stepNumber): array
+    /**
+     * @param array<string, mixed> $step
+     * @return array{id: int, text: string, feedbackText: string, options: list<array<string, mixed>>}
+     */
+    private function normalizeStep(array $step, int $number): array
     {
-        $text = $this->cleanText((string) ($step['text'] ?? ''));
-        $situation = $this->cleanText((string) ($step['situation'] ?? ''));
-        $feedbackText = $this->cleanText((string) ($step['feedbackText'] ?? ''));
-        $rawOptions = $step['options'] ?? [];
-
-        if ($text === '' && $situation === '') {
-            throw new RuntimeException('El paso ' . $stepNumber . ' no tiene contenido descriptivo.');
+        $text = self::clean($step['text'] ?? '', 3000) ?: self::clean($step['situation'] ?? '', 3000);
+        if ($text === '') {
+            throw new UserMessageException("El paso {$number} no describe ninguna situación. Genera el escenario de nuevo.");
         }
 
-        $normalizedOptions = [];
-        if (is_array($rawOptions)) {
-            foreach ($rawOptions as $option) {
-                if (!is_array($option)) {
-                    continue;
-                }
-
-                $optionText = $this->cleanText((string) ($option['text'] ?? ''));
-                if ($optionText === '') {
-                    continue;
-                }
-
-                $scores = [];
-                if (is_array($option['scores'] ?? null)) {
-                    foreach ($option['scores'] as $skill => $value) {
-                        $skillName = $this->cleanText((string) $skill);
-                        if ($skillName === '' || !is_numeric($value)) {
-                            continue;
-                        }
-                        $scores[$skillName] = (int) round((float) $value);
-                    }
-                }
-
-                $feedback = $this->cleanText((string) ($option['feedback'] ?? 'neutral'));
-                if (!in_array($feedback, ['good', 'neutral', 'bad'], true)) {
-                    $feedback = 'neutral';
-                }
-
-                $normalizedOptions[] = [
-                    'text' => $optionText,
-                    'feedback' => $feedback,
-                    'scores' => $scores,
-                    'feedbackText' => $this->cleanText((string) ($option['feedbackText'] ?? '')),
-                ];
+        $options = [];
+        foreach (is_array($step['options'] ?? null) ? $step['options'] : [] as $option) {
+            $optionText = is_array($option) ? self::clean($option['text'] ?? '', 1000) : '';
+            if ($optionText === '' || count($options) === self::MAX_OPTIONS) {
+                continue;
             }
+            $scores = [];
+            foreach (is_array($option['scores'] ?? null) ? $option['scores'] : [] as $skill => $points) {
+                $name = SkillName::canonical(self::clean($skill, 100));
+                if ($name !== '' && is_numeric($points)) {
+                    $scores[$name] = max(-self::MAX_POINTS, min(self::MAX_POINTS, (int) round((float) $points)));
+                }
+            }
+            $options[] = ['text' => $optionText, 'scores' => $scores, 'feedbackText' => self::clean($option['feedbackText'] ?? '', 1000)];
         }
 
-        return [
-            'id' => isset($step['id']) && is_numeric($step['id']) ? (int) $step['id'] : $stepNumber,
-            'text' => $text !== '' ? $text : $situation,
-            'situation' => $situation,
-            'feedbackText' => $feedbackText,
-            'options' => $normalizedOptions,
-        ];
+        return ['id' => $number, 'text' => $text, 'feedbackText' => self::clean($step['feedbackText'] ?? '', 3000), 'options' => $options];
     }
 
-    private function cleanText(string $value): string
+    private static function clean(mixed $value, int $max): string
     {
-        $value = str_replace(["\r\n", "\r"], "\n", $value);
-        $value = preg_replace('/```(?:json)?/i', ' ', $value) ?? $value;
-        $value = preg_replace('/[ \t]+/', ' ', $value) ?? $value;
-        $value = preg_replace("/\n{3,}/", "\n\n", $value) ?? $value;
+        $text = is_scalar($value) ? mb_scrub(str_replace(["\r\n", "\r"], "\n", (string) $value), 'UTF-8') : '';
+        $text = preg_replace(['/```(?:json)?/i', '/[^\P{C}\n]+/u', '/[ \t]+/', "/\n{3,}/"], [' ', ' ', ' ', "\n\n"], $text) ?? '';
 
-        return trim($value);
+        return mb_substr(trim($text), 0, $max);
     }
 }

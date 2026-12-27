@@ -5,186 +5,86 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Controller;
+use App\Core\Database;
 use App\Models\GameSession;
 use App\Models\Program;
 use App\Models\Route;
 use App\Models\Scenario;
+use App\Services\PuterSettings;
 
 final class ScenarioController extends Controller
 {
     public function index(): void
     {
-        $model = new Scenario();
-        $user = $this->getAuthUser();
-        $scenarios = $model->allActive();
+        $user = $this->user();
+        $scenarios = new Scenario();
+        $list = $scenarios->listActive();
+        $completed = (new GameSession())->completedScenarioIdsByUser($user['id']);
+        $fromRoute = false;
 
-        if ($user && ($user['role'] ?? '') === 'aprendiz') {
-            $ficha = trim((string) ($user['ficha'] ?? ''));
-            if ($ficha !== '') {
-                $routeModel = new Route();
-                $routes = $routeModel->listForLearnerByFicha($ficha);
-                $routeScenarioIds = [];
-                foreach ($routes as $route) {
-                    foreach (($route['scenario_ids'] ?? []) as $sid) {
-                        $sidInt = (int) $sid;
-                        if ($sidInt > 0) {
-                            $routeScenarioIds[] = $sidInt;
-                        }
-                    }
-                }
-                $routeScenarioIds = array_values(array_unique($routeScenarioIds));
-
-                if (!empty($routeScenarioIds)) {
-                    $sessionModel = new GameSession();
-                    $completedIds = $sessionModel->completedScenarioIdsByUser((int) $user['id']);
-                    $remaining = array_values(array_diff($routeScenarioIds, $completedIds));
-
-                    // Hasta completar toda la ruta, ocultar escenarios ya entrenados.
-                    if (!empty($remaining)) {
-                        $scenarios = $model->listActiveByIds($remaining);
-                    }
-                }
+        // Mientras la ficha tenga una ruta sin terminar, se muestran solo los escenarios que faltan.
+        if ($user['role'] === 'aprendiz' && $user['ficha'] !== '') {
+            $assigned = array_merge(...array_column((new Route())->listForLearnerByFicha($user['ficha']), 'scenario_ids'));
+            $pending = $scenarios->listActiveByIds(array_values(array_diff(array_unique(array_map(intval(...), $assigned)), $completed)));
+            if ($pending !== []) {
+                $list = $pending;
+                $fromRoute = true;
             }
         }
 
         $this->view('scenarios/index', [
             'title' => 'Escenarios',
-            'scenarios' => $scenarios,
-            'user' => $user,
+            'scenarios' => $list,
+            'completedIds' => $completed,
+            'fromRoute' => $fromRoute,
         ]);
     }
 
     public function show(string $id): void
     {
-        $user = $this->getAuthUser();
-        if (!$user) {
-            $this->redirect('/login');
-            return;
-        }
-
-        $scenarioId = (int) $id;
-        if ($scenarioId <= 0) {
-            $this->redirect('/scenarios');
-            return;
-        }
-
-        $model = new Scenario();
-        $scenario = $model->findActiveById($scenarioId);
-
-        if (!$scenario) {
-            http_response_code(404);
-            $this->view('errors/404', [
-                'title' => 'Escenario no encontrado',
-            ]);
-            return;
-        }
-
-        $canManageScenario = $this->canManageScenario($user, $scenario);
+        $scenario = (new Scenario())->findActiveById((int) $id) ?? $this->notFound('Este escenario no está disponible.');
+        $playable = count(array_filter($scenario['steps'], static fn(array $s): bool => count($s['options']) >= 2));
+        $puter = PuterSettings::forClient();
 
         $this->view('scenarios/show', [
             'title' => $scenario['title'],
             'scenario' => $scenario,
-            'user' => $user,
-            'canManageScenario' => $canManageScenario,
+            'steps' => $playable < 2 ? 3 : $playable,
+            'resumable' => (new GameSession())->findResumable($this->user()['id'], (int) $id) !== null,
+            'canManage' => $this->canManage($scenario),
+            'puter' => $puter,
+            'usesPuter' => $puter['enabled'] && $playable < 2,
         ]);
     }
 
-    public function delete(string $id): void
+    public function delete(string $id): never
     {
-        $this->csrfVerify();
-        $user = $this->getAuthUser();
-        if (!$user) {
-            $this->redirect('/login');
-            return;
+        $scenarios = new Scenario();
+        $scenario = $scenarios->findById((int) $id) ?? $this->notFound('Este escenario ya no existe.');
+        if (!$this->canManage($scenario)) {
+            $this->redirectWithFlash("/scenarios/{$id}", 'error', 'Solo puedes eliminar escenarios de tus programas.');
         }
 
-        if (!in_array($user['role'] ?? '', ['instructor', 'admin'], true)) {
-            $_SESSION['flash'] = [
-                'type' => 'error',
-                'message' => 'No tienes permisos para eliminar escenarios.',
-            ];
-            $this->redirect('/scenarios');
-            return;
-        }
-
-        $scenarioId = (int) $id;
-        if ($scenarioId <= 0) {
-            $this->redirect('/scenarios');
-            return;
-        }
-
-        $scenarioModel = new Scenario();
-        $scenario = $scenarioModel->findById($scenarioId);
-
-        if (!$scenario) {
-            $_SESSION['flash'] = [
-                'type' => 'error',
-                'message' => 'Escenario no encontrado.',
-            ];
-            $this->redirect('/scenarios');
-            return;
-        }
-
-        if (!$this->canManageScenario($user, $scenario)) {
-            $_SESSION['flash'] = [
-                'type' => 'error',
-                'message' => 'No tienes permisos para eliminar este escenario.',
-            ];
-            $this->redirect('/scenarios/' . $scenarioId);
-            return;
-        }
-
-        try {
-            $routeModel = new Route();
-            $routeModel->removeScenarioFromAllRoutes($scenarioId);
-            $scenarioModel->deleteById($scenarioId);
-
-            $_SESSION['flash'] = [
-                'type' => 'success',
-                'message' => 'Escenario eliminado correctamente.',
-            ];
-        } catch (\Throwable $e) {
-            error_log('Error eliminando escenario ' . $scenarioId . ': ' . $e->getMessage());
-            $_SESSION['flash'] = [
-                'type' => 'error',
-                'message' => 'No se pudo eliminar el escenario.',
-            ];
-            $this->redirect('/scenarios/' . $scenarioId);
-            return;
-        }
+        Database::transaction(static function () use ($scenarios, $id): void {
+            (new Route())->removeScenarioFromAllRoutes((int) $id);
+            $scenarios->deleteById((int) $id);
+        });
 
         $programId = (int) ($scenario['program_id'] ?? 0);
-        if ($programId > 0) {
-            $this->redirect('/instructor/programs/' . $programId);
-            return;
-        }
-
-        if (($user['role'] ?? '') === 'admin') {
-            $this->redirect('/admin/scenarios');
-            return;
-        }
-
-        $this->redirect('/scenarios');
+        $this->redirectWithFlash(match (true) {
+            $programId > 0 => "/instructor/programs/{$programId}",
+            $this->user()['role'] === 'admin' => '/admin/scenarios',
+            default => '/scenarios',
+        }, 'success', 'El escenario quedó eliminado.');
     }
 
-    private function canManageScenario(array $user, array $scenario): bool
+    /** @param array<string, mixed> $scenario */
+    private function canManage(array $scenario): bool
     {
-        if (($user['role'] ?? '') === 'admin') {
-            return true;
-        }
-
-        if (($user['role'] ?? '') !== 'instructor') {
-            return false;
-        }
-
+        $user = $this->user();
         $programId = (int) ($scenario['program_id'] ?? 0);
-        if ($programId <= 0) {
-            return false;
-        }
 
-        $programModel = new Program();
-        $program = $programModel->findByIdForInstructor($programId, (int) ($user['id'] ?? 0));
-
-        return $program !== null;
+        return $user['role'] === 'admin'
+            || ($user['role'] === 'instructor' && $programId > 0 && (new Program())->findByIdForInstructor($programId, $user['id']) !== null);
     }
 }

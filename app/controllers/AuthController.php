@@ -4,162 +4,117 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\Auth;
 use App\Core\Controller;
+use App\Core\Request;
+use App\Core\Router;
+use App\Core\Validator;
+use App\Models\LoginAttempt;
 use App\Models\User;
 
 final class AuthController extends Controller
 {
+    /** Hash de relleno: iguala el tiempo de respuesta cuando la cuenta no existe. */
+    private const string DUMMY_HASH = '$2y$12$9vHiY4aBgOZ9nJJdRbh8ZOHvCqVn1BBIHgrQvYcjZ8b8Xo6XKq0lW';
+
+    public function home(): never
+    {
+        $this->redirect(Router::homePath(Auth::user()['role'] ?? null));
+    }
+
     public function showLogin(): void
     {
-        $user = $this->getAuthUser();
-        if ($user) {
-            $this->redirectToHomeForRole((string) ($user['role'] ?? 'aprendiz'));
-            return;
-        }
-
-        $this->view('auth/login', [
-            'title' => 'Iniciar sesion',
-            'errors' => [],
-            'old' => [],
-        ]);
+        $this->redirectIfAuthenticated();
+        $this->view('auth/login', ['title' => 'Iniciar sesión']);
     }
 
     public function showRegister(): void
     {
-        $user = $this->getAuthUser();
-        if ($user) {
-            $this->redirectToHomeForRole((string) ($user['role'] ?? 'aprendiz'));
-            return;
-        }
-
-        $this->view('auth/register', [
-            'title' => 'Crear cuenta',
-            'errors' => [],
-            'old' => [],
-        ]);
+        $this->redirectIfAuthenticated();
+        $this->view('auth/register', ['title' => 'Crear cuenta']);
     }
 
     public function register(): void
     {
-        $this->csrfVerify();
         $data = [
-            'name' => $this->sanitize($_POST['name'] ?? ''),
-            'email' => $this->sanitize($_POST['email'] ?? ''),
-            'password' => (string) ($_POST['password'] ?? ''),
-            'role' => 'aprendiz',
-            'ficha' => $this->sanitize($_POST['ficha'] ?? ''),
+            'name' => Request::post('name'),
+            'email' => Request::post('email'),
+            'ficha' => Request::post('ficha'),
         ];
+        $password = Request::raw('password');
 
-        $errors = $this->validate($data, [
-            'name' => 'required|min:3|max:100',
-            'email' => 'required|email|max:150',
-            'password' => 'required|min:6|max:255',
-        ]);
+        $errors = Validator::validate($data, ['name' => 'required|min:3|max:100', 'email' => 'required|email|max:150', 'ficha' => 'max:50'])
+            + Validator::newPassword($password, Request::raw('password_confirmation'));
 
-        if (!empty($errors)) {
-            $this->view('auth/register', [
-                'title' => 'Crear cuenta',
-                'errors' => $errors,
-                'old' => $data,
-            ]);
+        $users = new User();
+        if (!isset($errors['email']) && $users->findByEmail($data['email']) !== null) {
+            $errors['email'][] = 'Este correo ya tiene una cuenta. Inicia sesión.';
+        }
+
+        if ($errors !== []) {
+            http_response_code(422);
+            $this->view('auth/register', ['title' => 'Crear cuenta', 'errors' => $errors, 'old' => $data]);
             return;
         }
 
-        $userModel = new User();
-        $existing = $userModel->findByEmail($data['email']);
-        if ($existing) {
-            $errors['email'][] = 'Este correo ya esta registrado';
-            $this->view('auth/register', [
-                'title' => 'Crear cuenta',
-                'errors' => $errors,
-                'old' => $data,
-            ]);
-            return;
-        }
-
-        $data['password'] = password_hash($data['password'], PASSWORD_BCRYPT);
-        $userId = $userModel->create($data);
-
-        session_regenerate_id(true);
-        $_SESSION['user'] = [
-            'id' => $userId,
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'role' => $data['role'],
-            'ficha' => $data['ficha'],
-        ];
-
-        $this->redirect('/scenarios');
+        $id = $users->create([...$data, 'password' => password_hash($password, PASSWORD_DEFAULT), 'role' => 'aprendiz']);
+        Auth::login(['id' => $id]);
+        $this->redirectWithFlash('/scenarios', 'success', 'Tu cuenta está lista. Elige tu primer escenario.');
     }
 
     public function login(): void
     {
-        $this->csrfVerify();
-        $data = [
-            'email' => $this->sanitize($_POST['email'] ?? ''),
-            'password' => (string) ($_POST['password'] ?? ''),
-        ];
+        $email = Request::post('email');
+        $password = Request::raw('password');
+        $errors = Validator::validate(['email' => $email, 'password' => $password], ['email' => 'required|email|max:150', 'password' => 'required']);
 
-        $errors = $this->validate($data, [
-            'email' => 'required|email|max:150',
-            'password' => 'required|min:6|max:255',
-        ]);
-
-        if (!empty($errors)) {
-            $this->view('auth/login', [
-                'title' => 'Iniciar sesion',
-                'errors' => $errors,
-                'old' => $data,
-            ]);
+        if ($errors !== []) {
+            $this->loginFailed($errors, $email, 422);
             return;
         }
 
-        $userModel = new User();
-        $user = $userModel->findByEmail($data['email']);
-
-        if (!$user || !$user['active'] || !password_verify($data['password'], $user['password'])) {
-            $errors['email'][] = 'Credenciales invalidas o usuario inactivo';
-            $this->view('auth/login', [
-                'title' => 'Iniciar sesion',
-                'errors' => $errors,
-                'old' => ['email' => $data['email']],
-            ]);
+        $attempts = new LoginAttempt();
+        $ip = Request::ip();
+        if ($attempts->isBlocked($email, $ip)) {
+            $this->loginFailed(['email' => ['Demasiados intentos. Espera ' . LoginAttempt::WINDOW_MINUTES . ' minutos y vuelve a intentarlo.']], $email, 429);
             return;
         }
 
-        session_regenerate_id(true);
-        $_SESSION['user'] = [
-            'id' => (int) $user['id'],
-            'name' => (string) $user['name'],
-            'email' => (string) $user['email'],
-            'role' => (string) $user['role'],
-            'ficha' => (string) ($user['ficha'] ?? ''),
-        ];
+        $users = new User();
+        $user = $users->findByEmail($email);
+        $valid = password_verify($password, $user['password'] ?? self::DUMMY_HASH);
+        if ($user === null || !$valid || !(bool) $user['active']) {
+            $attempts->record($email, $ip);
+            $this->loginFailed(['email' => ['El correo o la contraseña no coinciden, o la cuenta está inactiva.']], $email, 422);
+            return;
+        }
 
-        // Redirigir según el rol del usuario
-        $this->redirectToHomeForRole((string) $user['role']);
+        $attempts->clear($email, $ip);
+        if (password_needs_rehash($user['password'], PASSWORD_DEFAULT)) {
+            $users->update((int) $user['id'], ['password' => password_hash($password, PASSWORD_DEFAULT)]);
+        }
+        Auth::login($user);
+        $this->redirect(Router::homePath((string) $user['role']));
     }
 
-    public function logout(): void
+    public function logout(): never
     {
-        $this->csrfVerify();
-        unset($_SESSION['user']);
-        session_regenerate_id(true);
+        Auth::logout();
         $this->redirect('/login');
     }
 
-    private function redirectToHomeForRole(string $role): void
+    /** @param array<string, list<string>> $errors */
+    private function loginFailed(array $errors, string $email, int $status): void
     {
-        if ($role === 'admin') {
-            $this->redirect('/admin');
-            return;
-        }
+        http_response_code($status);
+        $this->view('auth/login', ['title' => 'Iniciar sesión', 'errors' => $errors, 'old' => ['email' => $email]]);
+    }
 
-        if ($role === 'instructor') {
-            $this->redirect('/instructor');
-            return;
+    private function redirectIfAuthenticated(): void
+    {
+        $user = Auth::user();
+        if ($user !== null) {
+            $this->redirect(Router::homePath($user['role']));
         }
-
-        $this->redirect('/scenarios');
     }
 }

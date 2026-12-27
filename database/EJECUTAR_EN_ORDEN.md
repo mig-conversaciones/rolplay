@@ -1,45 +1,17 @@
-# Instalación de Base de Datos
+# Base de datos
 
-Guía mínima y actualizada para preparar la base de datos del proyecto.
+## Instalación nueva
 
-## Orden recomendado
+1. Crea una base vacía con codificación `utf8mb4`.
+2. Importa `database/schema.sql`. Ya incluye el efecto de todas las migraciones.
+3. Importa `database/seeders/seed_achievements.sql` y, si quieres contenido inicial, `database/seeders/seed_scenarios.sql`.
+4. Opcional, solo en local o staging: `php scripts/seed_demo.php` crea una cuenta ficticia por rol.
 
-1. Crear la base de datos vacía.
-2. Importar `database/schema.sql`.
-3. Importar `database/migrations/create_system_settings.sql`.
-4. Importar `database/seeders/seed_achievements.sql`.
+## Actualización de una instalación existente
 
-## Variables de entorno
+1. Haz una copia de la base.
+2. `php scripts/migrate.php --status` muestra lo pendiente.
+3. `php scripts/migrate.php --backfill` aplica las migraciones y calcula el resultado sobre 100 de las partidas anteriores que conservan sus decisiones.
+4. `php scripts/migrate.php --decode` informa de textos guardados con códigos HTML. Con `--decode --apply` los corrige.
 
-Configura el archivo `.env` con las credenciales reales del entorno:
-
-```env
-DB_HOST=localhost
-DB_PORT=3306
-DB_DATABASE=tu_base_de_datos
-DB_USERNAME=tu_usuario
-DB_PASSWORD=tu_password
-```
-
-## Comandos de referencia
-
-```bash
-mysql -u TU_USUARIO -p TU_BASE_DE_DATOS < database/schema.sql
-mysql -u TU_USUARIO -p TU_BASE_DE_DATOS < database/migrations/create_system_settings.sql
-mysql -u TU_USUARIO -p TU_BASE_DE_DATOS < database/seeders/seed_achievements.sql
-```
-
-## Validación rápida
-
-Después de importar:
-
-- debe existir la tabla `users`
-- debe existir la tabla `programs`
-- debe existir la tabla `achievements`
-- debe existir la tabla `system_settings`
-
-## Importante
-
-- Este documento no publica usuarios de prueba ni contraseñas.
-- No incluye instrucciones para dumps privados o datos internos.
-- Para producción en `https://roleplayedu.com/online`, usa las credenciales reales del hosting y no reutilices datos de desarrollo.
+Las migraciones solo añaden o corrigen datos; nunca borran tablas ni columnas. Para una nueva, crea el siguiente número en `database/migrations/` y añádelo a la lista final de `schema.sql`.

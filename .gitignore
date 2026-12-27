@@ -4,6 +4,7 @@
 .env
 .env.local
 .env.production
+.env.testing
 
 # Dependencias
 # vendor/ no se versiona. Cada entorno debe instalarlo con Composer.
@@ -30,6 +31,10 @@ logs/
 storage/logs/
 storage/cache/
 *.cache
+
+# Copias de seguridad: contienen datos personales
+storage/backup/*
+!storage/backup/.gitkeep
 
 # Reportes y uploads generados en ejecución
 storage/reports/*

@@ -1,270 +1,171 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Core;
 
 use App\Models\SystemSetting;
 
-/**
- * Router - Sistema de enrutamiento de la aplicación
- */
-class Router
+final class Router
 {
+    /** @var list<array{method: string, path: string, controller: string, action: string, middleware: ?string}> */
     private array $routes = [];
-    private array $middlewares = [];
+    private ?string $groupMiddleware = null;
 
-    /**
-     * Registra una ruta GET
-     */
-    public function get(string $path, string $controller, string $method): self
+    public function get(string $path, string $controller, string $action): self
     {
-        $this->addRoute('GET', $path, $controller, $method);
-        return $this;
+        return $this->add('GET', $path, $controller, $action);
     }
 
-    /**
-     * Registra una ruta POST
-     */
-    public function post(string $path, string $controller, string $method): self
+    public function post(string $path, string $controller, string $action): self
     {
-        $this->addRoute('POST', $path, $controller, $method);
-        return $this;
+        return $this->add('POST', $path, $controller, $action);
     }
 
-    /**
-     * Registra una ruta PUT
-     */
-    public function put(string $path, string $controller, string $method): self
-    {
-        $this->addRoute('PUT', $path, $controller, $method);
-        return $this;
-    }
-
-    /**
-     * Registra una ruta DELETE
-     */
-    public function delete(string $path, string $controller, string $method): self
-    {
-        $this->addRoute('DELETE', $path, $controller, $method);
-        return $this;
-    }
-
-    /**
-     * Agrega un middleware a la última ruta registrada
-     */
     public function middleware(string $middleware): self
     {
-        $lastRouteKey = array_key_last($this->routes);
-        if ($lastRouteKey !== null) {
-            $this->routes[$lastRouteKey]['middleware'] = $middleware;
+        $last = array_key_last($this->routes);
+        if ($last !== null) {
+            $this->routes[$last]['middleware'] = $middleware;
         }
+
         return $this;
     }
 
-    /**
-     * Agrega una ruta al registro
-     */
-    private function addRoute(string $method, string $path, string $controller, string $action): void
+    /** @param callable(self): void $register */
+    public function group(string $middleware, callable $register): void
+    {
+        $previous = $this->groupMiddleware;
+        $this->groupMiddleware = $middleware;
+        $register($this);
+        $this->groupMiddleware = $previous;
+    }
+
+    /** @return list<array{method: string, path: string, controller: string, action: string, middleware: ?string}> */
+    public function routes(): array
+    {
+        return $this->routes;
+    }
+
+    public function dispatch(): void
+    {
+        $method = Request::method() === 'HEAD' ? 'GET' : Request::method();
+        $uri = self::currentPath();
+
+        if ($this->isMaintenanceMode($uri)) {
+            header('Retry-After: 1800');
+            throw new HttpException(503, 'Estamos haciendo mejoras. Vuelve en unos minutos.');
+        }
+
+        $allowed = [];
+        foreach ($this->routes as $route) {
+            if (preg_match(self::pattern($route['path']), $uri, $matches) !== 1) {
+                continue;
+            }
+            if ($route['method'] !== $method) {
+                $allowed[] = $route['method'];
+                continue;
+            }
+
+            if ($route['middleware'] !== null) {
+                Auth::authorize($route['middleware']);
+            }
+            if ($method === 'POST') {
+                Controller::verifyCsrf();
+            }
+
+            $class = 'App\\Controllers\\' . $route['controller'];
+            $controller = new $class();
+            $controller->{$route['action']}(...array_slice($matches, 1));
+            return;
+        }
+
+        if ($allowed !== []) {
+            header('Allow: ' . implode(', ', array_unique($allowed)));
+            throw new HttpException(405, 'Esta dirección no admite esa acción.');
+        }
+
+        throw new HttpException(404, 'No encontramos la página que buscas.');
+    }
+
+    public static function url(string $path): string
+    {
+        return self::basePath() . '/' . ltrim($path, '/');
+    }
+
+    public static function redirect(string $path): never
+    {
+        header('Location: ' . self::url($path), true, 303);
+        exit;
+    }
+
+    public static function homePath(?string $role): string
+    {
+        return match ($role) {
+            null => '/login',
+            'admin' => '/admin',
+            'instructor' => '/instructor',
+            default => '/scenarios',
+        };
+    }
+
+    public static function currentPath(): string
+    {
+        $uri = self::requestPath();
+        $base = self::basePath();
+        if ($base !== '' && ($uri === $base || str_starts_with($uri, $base . '/'))) {
+            $uri = substr($uri, strlen($base));
+        }
+
+        return rtrim($uri, '/') ?: '/';
+    }
+
+    private function add(string $method, string $path, string $controller, string $action): self
     {
         $this->routes[] = [
             'method' => $method,
             'path' => $path,
             'controller' => $controller,
             'action' => $action,
-            'middleware' => null
+            'middleware' => $this->groupMiddleware,
         ];
+
+        return $this;
     }
 
-    /**
-     * Procesa la solicitud actual
-     */
-    public function dispatch(): void
+    private static function pattern(string $path): string
     {
-        $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-        $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?? '/';
+        $quoted = preg_replace('/\\\\\{[a-z_]+\\\\\}/i', '(\d{1,10})', preg_quote($path, '#'));
 
-        // Remover el prefijo del proyecto (detecta si /public estÃ¡ expuesto o no)
-        $basePath = self::basePath();
-        if ($basePath !== '') {
-            $uri = preg_replace('#^' . preg_quote($basePath, '#') . '#', '', $uri);
-        }
-
-        $uri = rtrim($uri, '/') ?: '/';
-
-        if ($this->isMaintenanceMode($uri)) {
-            $this->renderMaintenance();
-            return;
-        }
-
-        foreach ($this->routes as $route) {
-            $pattern = $this->convertToRegex($route['path']);
-
-            if ($route['method'] === $method && preg_match($pattern, $uri, $matches)) {
-                array_shift($matches); // Remover el match completo
-
-                // Ejecutar middleware si existe
-                if ($route['middleware']) {
-                    $middlewareClass = "App\\Middleware\\" . $route['middleware'];
-                    if (class_exists($middlewareClass)) {
-                        $middleware = new $middlewareClass();
-                        if (!$middleware->handle()) {
-                            return;
-                        }
-                    }
-                }
-
-                // Ejecutar controlador
-                $controllerClass = "App\\Controllers\\" . $route['controller'];
-                if (!class_exists($controllerClass)) {
-                    $this->notFound("Controller {$controllerClass} not found");
-                    return;
-                }
-
-                $controller = new $controllerClass();
-                $action = $route['action'];
-
-                if (!method_exists($controller, $action)) {
-                    $this->notFound("Method {$action} not found in controller");
-                    return;
-                }
-
-                // Llamar al método del controlador con parámetros
-                call_user_func_array([$controller, $action], $matches);
-                return;
-            }
-        }
-
-        $this->notFound();
+        return '#^' . $quoted . '$#D';
     }
 
-    /**
-     * Convierte un patrón de ruta a expresión regular
-     */
-    private function convertToRegex(string $path): string
+    private static function requestPath(): string
     {
-        // Escapar slashes
-        $pattern = str_replace('/', '\/', $path);
+        $path = parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
 
-        // Convertir parámetros {:id} a grupos de captura
-        $pattern = preg_replace('/\{([a-zA-Z0-9_]+)\}/', '([a-zA-Z0-9_-]+)', $pattern);
-
-        return '/^' . $pattern . '$/';
+        return is_string($path) ? $path : '/';
     }
 
-    /**
-     * Maneja rutas no encontradas
-     */
-    private function notFound(string $message = "404 - Page Not Found"): void
-    {
-        http_response_code(404);
-
-        if (file_exists(__DIR__ . '/../views/errors/404.php')) {
-            require __DIR__ . '/../views/errors/404.php';
-        } else {
-            echo "<h1>404 - Page Not Found</h1>";
-            if ($_ENV['APP_DEBUG'] ?? false) {
-                echo "<p>{$message}</p>";
-            }
-        }
-    }
-
-    /**
-     * Genera una URL a partir del nombre de ruta
-     */
-    public static function url(string $path): string
-    {
-        $basePath = self::basePath();
-        $cleanPath = ltrim($path, '/');
-        if ($basePath === '') {
-            return '/' . $cleanPath;
-        }
-        return $basePath . '/' . $cleanPath;
-    }
-
-    /**
-     * Redirecciona a una ruta
-     */
-    public static function redirect(string $path): void
-    {
-        header('Location: ' . self::url($path));
-        exit;
-    }
-
-    /**
-     * Genera la URL de inicio según el rol del usuario
-     */
-    public static function homeUrl(): string
-    {
-        $user = $_SESSION['user'] ?? null;
-
-        if (!$user) {
-            return self::url('/login');
-        }
-
-        $role = $user['role'] ?? 'aprendiz';
-
-        return match ($role) {
-            'admin' => self::url('/admin'),
-            'instructor' => self::url('/instructor'),
-            default => self::url('/scenarios'),
-        };
-    }
-
-    /**
-     * Calcula el prefijo base del proyecto de forma consistente
-     */
+    /** Prefijo de la instalación. "/public" se omite cuando la URL pública no lo muestra. */
     private static function basePath(): string
     {
-        $scriptName = $_SERVER['SCRIPT_NAME'] ?? '';
-        $scriptDir = rtrim(str_replace('\\', '/', dirname($scriptName)), '/');
-        $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?? '/';
-
-        $basePath = $scriptDir;
-        if ($basePath !== '' && str_ends_with($basePath, '/public')) {
-            $withoutPublic = rtrim(substr($basePath, 0, -strlen('/public')), '/');
-            $startsWithBase = (strpos($uri, $basePath . '/') === 0) || ($uri === $basePath);
-            if (!$startsWithBase) {
-                $basePath = $withoutPublic;
-            }
+        $base = rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? ''))), '/.');
+        if ($base === '' || !str_ends_with($base, '/public')) {
+            return $base;
         }
 
-        return $basePath;
+        $uri = self::requestPath();
+
+        return $uri === $base || str_starts_with($uri, $base . '/') ? $base : substr($base, 0, -strlen('/public'));
     }
 
     private function isMaintenanceMode(string $uri): bool
     {
-        $maintenance = SystemSetting::get('maintenance_mode', '0') === '1';
-        if (!$maintenance) {
+        if (in_array($uri, ['/', '/login', '/logout'], true) || SystemSetting::get('maintenance_mode', '0') !== '1') {
             return false;
         }
 
-        $user = $_SESSION['user'] ?? null;
-        if ($user && ($user['role'] ?? '') === 'admin') {
-            return false;
-        }
-
-        $allowlist = [
-            '/login',
-            '/logout',
-            '/register',
-            '/admin',
-            '/admin/settings',
-            '/admin/settings/action',
-            '/admin/settings/save',
-            '/admin/logs',
-        ];
-
-        return !in_array($uri, $allowlist, true);
-    }
-
-    private function renderMaintenance(): void
-    {
-        http_response_code(503);
-        $maintenanceView = __DIR__ . '/../views/errors/maintenance.php';
-        if (file_exists($maintenanceView)) {
-            require $maintenanceView;
-            return;
-        }
-
-        echo '<h1>Mantenimiento</h1><p>El sistema está en mantenimiento. Intenta más tarde.</p>';
+        return (Auth::user()['role'] ?? '') !== 'admin';
     }
 }

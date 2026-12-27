@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Controller;
+use App\Core\HttpException;
+use App\Core\Request;
+use App\Core\Validator;
 use App\Models\Achievement;
 use App\Models\GameSession;
 use App\Models\Scenario;
@@ -13,421 +16,203 @@ use App\Services\AdminMaintenanceService;
 
 final class AdminController extends Controller
 {
-    private AdminMaintenanceService $maintenance;
-
-    public function __construct()
-    {
-        $this->maintenance = new AdminMaintenanceService();
-    }
+    private const int PER_PAGE = 15;
+    private const array ROLES = ['aprendiz', 'instructor', 'admin'];
 
     public function dashboard(): void
     {
-        $user = $this->requireAnyRole(['admin']);
-        if ($user === null) {
-            return;
-        }
-
-        $userModel = new User();
-        $scenarioModel = new Scenario();
-        $achievementModel = new Achievement();
-        $sessionModel = new GameSession();
-
-        $sessionStats = $sessionModel->getGlobalStats();
-
+        $users = new User();
         $this->view('admin/dashboard', [
-            'title' => 'Panel de Administracion',
-            'user' => $user,
+            'title' => 'Panel de administración',
             'stats' => [
-                'total_users' => $userModel->countAll(),
-                'total_aprendices' => $userModel->countByRole('aprendiz'),
-                'total_instructores' => $userModel->countByRole('instructor'),
-                'total_admins' => $userModel->countByRole('admin'),
-                'total_scenarios' => count($scenarioModel->listActive()),
-                'total_achievements' => $achievementModel->getStats()['total_achievements'] ?? 0,
-                'total_sessions' => $sessionStats['total_sessions'],
-                'completed_sessions' => $sessionStats['completed_sessions'],
-                'active_sessions' => $sessionStats['active_sessions'],
-                'dynamic_sessions' => $sessionStats['dynamic_sessions'],
-                'avg_score' => $sessionStats['avg_score'],
-                'users_by_role' => $userModel->getUsersByRole(),
-                'recent_users' => $userModel->getRecentUsers(10),
+                'total_users' => $users->countAll(),
+                'total_aprendices' => $users->countByRole('aprendiz'),
+                'total_instructores' => $users->countByRole('instructor'),
+                'total_admins' => $users->countByRole('admin'),
+                'total_scenarios' => count((new Scenario())->listActive()),
+                'total_achievements' => (int) ((new Achievement())->getStats()['total_achievements'] ?? 0),
+                ...(new GameSession())->getGlobalStats(),
             ],
+            'recentUsers' => $users->getRecentUsers(8),
         ]);
     }
 
     public function users(): void
     {
-        $user = $this->requireAnyRole(['admin']);
-        if ($user === null) {
-            return;
-        }
-
-        $userModel = new User();
-        $page = max(1, (int) ($_GET['page'] ?? 1));
-        $filters = [
-            'role' => $this->sanitize((string) ($_GET['role'] ?? '')),
-            'name' => $this->sanitize((string) ($_GET['name'] ?? '')),
-            'email' => $this->sanitize((string) ($_GET['email'] ?? '')),
-            'status' => $this->sanitize((string) ($_GET['status'] ?? '')),
-        ];
-        $perPage = 15;
-        $totalUsers = $userModel->countFiltered($filters);
-        $totalPages = max(1, (int) ceil($totalUsers / $perPage));
-        $page = min($page, $totalPages);
+        $users = new User();
+        $filters = ['role' => Request::query('role'), 'name' => Request::query('name'), 'email' => Request::query('email'), 'status' => Request::query('status')];
+        $total = $users->countFiltered($filters);
+        $pages = max(1, (int) ceil($total / self::PER_PAGE));
+        $page = min($pages, max(1, (int) Request::query('page', '1')));
 
         $this->view('admin/users/index', [
-            'title' => 'Gestion de Usuarios',
-            'user' => $user,
-            'users' => $userModel->paginate($filters, $page, $perPage),
+            'title' => 'Usuarios',
+            'users' => $users->paginate($filters, $page, self::PER_PAGE),
             'filters' => $filters,
-            'pagination' => [
-                'page' => $page,
-                'perPage' => $perPage,
-                'total' => $totalUsers,
-                'totalPages' => $totalPages,
-            ],
+            'pagination' => ['page' => $page, 'total' => $total, 'totalPages' => $pages],
         ]);
     }
 
     public function createUser(): void
     {
-        $user = $this->requireAnyRole(['admin']);
-        if ($user === null) {
-            return;
-        }
-
-        $this->view('admin/users/create', [
-            'title' => 'Crear Usuario',
-            'user' => $user,
-            'errors' => [],
-            'old' => [],
-        ]);
+        $this->view('admin/users/form', ['title' => 'Crear usuario', 'targetUser' => null]);
     }
 
     public function storeUser(): void
     {
-        $this->csrfVerify();
-        $user = $this->requireAnyRole(['admin']);
-        if ($user === null) {
-            return;
-        }
-
-        $name = $this->sanitize((string) ($_POST['name'] ?? ''));
-        $email = $this->sanitize((string) ($_POST['email'] ?? ''));
-        $password = (string) ($_POST['password'] ?? '');
-        $passwordConfirmation = (string) ($_POST['password_confirmation'] ?? '');
-        $role = $this->sanitize((string) ($_POST['role'] ?? 'aprendiz'));
-        $ficha = $this->sanitize((string) ($_POST['ficha'] ?? ''));
-
-        $errors = $this->validate([
-            'name' => $name,
-            'email' => $email,
-            'password' => $password,
-            'role' => $role,
-        ], [
-            'name' => 'required|min:3|max:100',
-            'email' => 'required|email',
-            'password' => 'required|min:6',
-            'role' => 'required',
-        ]);
-
-        if (!in_array($role, ['aprendiz', 'instructor', 'admin'], true)) {
-            $errors['role'][] = 'Rol invalido';
-        }
-        if ($password !== $passwordConfirmation) {
-            $errors['password_confirmation'][] = 'Las contrasenas no coinciden';
-        }
-
-        $old = [
-            'name' => $name,
-            'email' => $email,
-            'role' => $role,
-            'ficha' => $ficha,
-        ];
-
-        $userModel = new User();
-        if ($userModel->findByEmail($email)) {
-            $errors['email'][] = 'El email ya esta registrado';
-        }
-
+        [$data, $errors] = $this->userInput(null);
         if ($errors !== []) {
-            $this->view('admin/users/create', [
-                'title' => 'Crear Usuario',
-                'user' => $user,
-                'errors' => $errors,
-                'old' => $old,
-            ]);
+            http_response_code(422);
+            $this->view('admin/users/form', ['title' => 'Crear usuario', 'targetUser' => null, 'errors' => $errors, 'old' => $data]);
             return;
         }
 
-        $userModel->create([
-            'name' => $name,
-            'email' => $email,
-            'password' => password_hash($password, PASSWORD_DEFAULT),
-            'role' => $role,
-            'ficha' => $ficha !== '' ? $ficha : null,
-        ]);
-
-        $this->redirectWithFlash('/admin/users', 'success', 'Usuario creado exitosamente');
+        (new User())->create([...$data, 'password' => password_hash(Request::raw('password'), PASSWORD_DEFAULT)]);
+        $this->redirectWithFlash('/admin/users', 'success', 'La cuenta quedó creada.');
     }
 
     public function editUser(string $id): void
     {
-        $user = $this->requireAnyRole(['admin']);
-        if ($user === null) {
-            return;
-        }
-
-        $targetUser = (new User())->findById((int) $id);
-        if (!$targetUser) {
-            $this->redirectWithFlash('/admin/users', 'error', 'Usuario no encontrado');
-            return;
-        }
-
-        $this->view('admin/users/edit', [
-            'title' => 'Editar Usuario',
-            'user' => $user,
-            'targetUser' => $targetUser,
-            'errors' => [],
-        ]);
+        $this->view('admin/users/form', ['title' => 'Editar usuario', 'targetUser' => $this->target((int) $id)]);
     }
 
     public function updateUser(string $id): void
     {
-        $this->csrfVerify();
-        $user = $this->requireAnyRole(['admin']);
-        if ($user === null) {
-            return;
-        }
-
-        $userId = (int) $id;
-        $userModel = new User();
-        $targetUser = $userModel->findById($userId);
-        if (!$targetUser) {
-            $this->redirectWithFlash('/admin/users', 'error', 'Usuario no encontrado');
-            return;
-        }
-
-        $name = $this->sanitize((string) ($_POST['name'] ?? ''));
-        $email = $this->sanitize((string) ($_POST['email'] ?? ''));
-        $role = $this->sanitize((string) ($_POST['role'] ?? ''));
-        $ficha = $this->sanitize((string) ($_POST['ficha'] ?? ''));
-        $password = (string) ($_POST['password'] ?? '');
-        $passwordConfirmation = (string) ($_POST['password_confirmation'] ?? '');
-
-        $errors = $this->validate([
-            'name' => $name,
-            'email' => $email,
-            'role' => $role,
-        ], [
-            'name' => 'required|min:3|max:100',
-            'email' => 'required|email',
-            'role' => 'required',
-        ]);
-
-        if (!in_array($role, ['aprendiz', 'instructor', 'admin'], true)) {
-            $errors['role'][] = 'Rol invalido';
-        }
-
-        if ($password !== '' && strlen($password) < 6) {
-            $errors['password'][] = 'La contrasena debe tener al menos 6 caracteres';
-        }
-
-        if ($password !== '' && $password !== $passwordConfirmation) {
-            $errors['password_confirmation'][] = 'Las contrasenas no coinciden';
-        }
-
-        $existingUser = $userModel->findByEmail($email);
-        if ($existingUser && (int) $existingUser['id'] !== $userId) {
-            $errors['email'][] = 'El email ya esta registrado';
+        $target = $this->target((int) $id);
+        [$data, $errors] = $this->userInput((int) $id);
+        $isSelf = (int) $id === $this->user()['id'];
+        $data['active'] = $isSelf || isset($_POST['active']);
+        if ($isSelf && $data['role'] !== 'admin') {
+            $errors['role'][] = 'No puedes quitarte el rol de administrador.';
         }
 
         if ($errors !== []) {
-            $this->view('admin/users/edit', [
-                'title' => 'Editar Usuario',
-                'user' => $user,
-                'targetUser' => $targetUser,
-                'errors' => $errors,
-                'old' => [
-                    'name' => $name,
-                    'email' => $email,
-                    'role' => $role,
-                    'ficha' => $ficha,
-                ],
-            ]);
+            http_response_code(422);
+            $this->view('admin/users/form', ['title' => 'Editar usuario', 'targetUser' => $target, 'errors' => $errors, 'old' => $data]);
             return;
         }
 
-        $updateData = [
-            'name' => $name,
-            'email' => $email,
-            'role' => $role,
-            'ficha' => $ficha !== '' ? $ficha : null,
-        ];
-        if ($password !== '') {
-            $updateData['password'] = password_hash($password, PASSWORD_DEFAULT);
-        }
-
-        $userModel->update($userId, $updateData);
-
-        $this->redirectWithFlash('/admin/users', 'success', 'Usuario actualizado exitosamente');
+        $password = Request::raw('password');
+        (new User())->update((int) $id, [
+            ...$data,
+            ...($password !== '' ? ['password' => password_hash($password, PASSWORD_DEFAULT)] : []),
+        ]);
+        $this->redirectWithFlash('/admin/users', 'success', 'Los cambios de la cuenta quedaron guardados.');
     }
 
-    public function deleteUser(string $id): void
+    public function deleteUser(string $id): never
     {
-        $this->csrfVerify();
-        $user = $this->requireAnyRole(['admin']);
-        if ($user === null) {
-            return;
+        if ((int) $id === $this->user()['id']) {
+            $this->redirectWithFlash('/admin/users', 'error', 'No puedes eliminar tu propia cuenta.');
         }
 
-        $userId = (int) $id;
-        if ($userId === (int) $user['id']) {
-            $this->redirectWithFlash('/admin/users', 'error', 'No puedes eliminar tu propio usuario');
-            return;
-        }
-
-        (new User())->delete($userId);
-        $this->redirectWithFlash('/admin/users', 'success', 'Usuario eliminado exitosamente');
+        (new User())->delete((int) $this->target((int) $id)['id']);
+        $this->redirectWithFlash('/admin/users', 'success', 'La cuenta quedó eliminada.');
     }
 
     public function scenarios(): void
     {
-        $user = $this->requireAnyRole(['admin']);
-        if ($user === null) {
-            return;
-        }
-
-        $this->view('admin/scenarios/index', [
-            'title' => 'Gestion de Escenarios',
-            'user' => $user,
-            'scenarios' => (new Scenario())->listAll(),
-        ]);
+        $this->view('admin/scenarios/index', ['title' => 'Escenarios', 'scenarios' => (new Scenario())->listAll()]);
     }
 
-    public function toggleScenario(string $id): void
+    public function toggleScenario(string $id): never
     {
-        $this->csrfVerify();
-        $user = $this->requireAnyRole(['admin']);
-        if ($user === null) {
-            return;
-        }
-
-        $scenarioModel = new Scenario();
-        $scenarioId = (int) $id;
-        $scenario = $scenarioModel->findById($scenarioId);
-        if (!$scenario) {
-            $this->redirectWithFlash('/admin/scenarios', 'error', 'Escenario no encontrado');
-            return;
-        }
-
-        $newStatus = (int) !((bool) ($scenario['is_active'] ?? false));
-        $scenarioModel->updateStatus($scenarioId, $newStatus);
-
-        $this->redirectWithFlash('/admin/scenarios', 'success', $newStatus === 1 ? 'Escenario activado' : 'Escenario desactivado');
+        $scenarios = new Scenario();
+        $scenario = $scenarios->findById((int) $id) ?? $this->notFound('Este escenario ya no existe.');
+        $active = !(bool) $scenario['is_active'];
+        $scenarios->updateStatus((int) $id, $active);
+        $this->redirectWithFlash('/admin/scenarios', 'success', $active ? 'El escenario quedó activo.' : 'El escenario quedó oculto para los aprendices.');
     }
 
     public function settings(): void
     {
-        $user = $this->requireAnyRole(['admin']);
-        if ($user === null) {
-            return;
-        }
-
-        $data = $this->maintenance->loadSettings();
-
-        $this->view('admin/settings', [
-            'title' => 'Configuracion del Sistema',
-            'user' => $user,
-            'settings' => $data['settings'],
-            'status' => $data['status'],
-        ]);
+        $this->view('admin/settings', ['title' => 'Ajustes', ...(new AdminMaintenanceService())->loadSettings()]);
     }
 
-    public function saveSettings(): void
+    public function saveSettings(): never
     {
-        $this->csrfVerify();
-        $user = $this->requireAnyRole(['admin']);
-        if ($user === null) {
-            return;
-        }
-
-        $this->maintenance->saveSettings($_POST);
-        $this->redirectWithFlash('/admin/settings', 'success', 'Configuracion actualizada correctamente.');
+        (new AdminMaintenanceService())->saveSettings($_POST);
+        $this->redirectWithFlash('/admin/settings', 'success', 'Los ajustes quedaron guardados.');
     }
 
-    public function settingsAction(): void
+    public function settingsAction(): never
     {
-        $this->csrfVerify();
-        $user = $this->requireAnyRole(['admin']);
-        if ($user === null) {
-            return;
-        }
+        $maintenance = new AdminMaintenanceService();
 
-        $action = $this->sanitize((string) ($_POST['action'] ?? ''));
-        switch ($action) {
+        switch (Request::post('action')) {
             case 'clear_cache':
-                $deleted = $this->maintenance->clearCache();
-                $this->redirectWithFlash('/admin/settings', 'success', "Cache limpiada. Archivos eliminados: {$deleted}.");
-                return;
+                $this->redirectWithFlash('/admin/settings', 'success', 'Caché limpia. Archivos eliminados: ' . $maintenance->clearCache() . '.');
+                // no break: redirectWithFlash termina la petición
 
             case 'backup_db':
-                $backupPath = $this->maintenance->backupDatabase();
-                $this->redirectWithFlash(
-                    '/admin/settings',
-                    $backupPath !== null ? 'success' : 'error',
-                    $backupPath !== null ? 'Backup creado en: ' . $backupPath : 'No fue posible crear el backup.'
-                );
-                return;
+                $name = $maintenance->backupDatabase();
+                $this->redirectWithFlash('/admin/settings', 'success', "Copia de seguridad guardada en storage/backup/{$name}.");
+                // no break
 
             case 'export_data':
-                try {
-                    $rows = $this->maintenance->buildUsersCsvRows();
-                } catch (\Throwable $e) {
-                    $this->redirectWithFlash('/admin/settings', 'error', 'No fue posible exportar los datos.');
-                    return;
-                }
-
-                $fileName = 'usuarios-export-' . date('Ymd-His') . '.csv';
-                header('Content-Type: text/csv; charset=utf-8');
-                header('Content-Disposition: attachment; filename="' . $fileName . '"');
-                $output = fopen('php://output', 'wb');
-                fputcsv($output, $rows !== [] ? array_keys($rows[0]) : ['id', 'name', 'email', 'role', 'ficha', 'created_at']);
-                foreach ($rows as $row) {
-                    fputcsv($output, $row);
-                }
-                fclose($output);
-                exit;
+                $this->sendUsersCsv($maintenance);
+                // no break
 
             case 'retroactive_achievements':
-                $result = $this->maintenance->runRetroactiveAchievements();
-                $this->redirectWithFlash(
-                    '/admin/settings',
-                    'success',
-                    "Retroactivo completado: {$result['users_processed']} usuarios procesados, {$result['total_unlocked']} logros desbloqueados."
-                );
-                return;
+                $result = $maintenance->runRetroactiveAchievements();
+                $this->redirectWithFlash('/admin/settings', 'success', "Revisamos {$result['users_processed']} cuentas y desbloqueamos {$result['total_unlocked']} logros.");
+                // no break
 
             default:
-                $this->redirectWithFlash('/admin/settings', 'warning', 'Accion no reconocida.');
-                return;
+                throw new HttpException(400, 'No reconocemos esa acción.');
         }
     }
 
     public function logs(): void
     {
-        $user = $this->requireAnyRole(['admin']);
-        if ($user === null) {
-            return;
+        $this->view('admin/logs', ['title' => 'Registros del sistema', ...(new AdminMaintenanceService())->listLogs()]);
+    }
+
+    private function sendUsersCsv(AdminMaintenanceService $maintenance): never
+    {
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="usuarios-' . date('Ymd-His') . '.csv"');
+        header('Cache-Control: private, no-store');
+        $output = fopen('php://output', 'wb');
+        if ($output === false) {
+            throw new \RuntimeException('No se pudo abrir la salida del CSV.');
         }
+        fwrite($output, "\xEF\xBB\xBF");
+        fputcsv($output, ['id', 'nombre', 'correo', 'rol', 'ficha', 'fecha_creacion'], escape: '');
+        foreach ($maintenance->usersForExport() as $row) {
+            // Un texto que empieza como fórmula se ejecutaría al abrirlo en Excel.
+            fputcsv($output, array_map(
+                static fn(mixed $v): string => preg_match('/^[=+\-@\t\r]/', (string) $v) === 1 ? "'" . $v : (string) $v,
+                $row,
+            ), escape: '');
+        }
+        fclose($output);
+        exit;
+    }
 
-        $data = $this->maintenance->listLogs();
+    /** @return array<string, mixed> */
+    private function target(int $id): array
+    {
+        return (new User())->findById($id) ?? $this->notFound('No encontramos esta cuenta.');
+    }
 
-        $this->view('admin/logs', [
-            'title' => 'Logs del Sistema',
-            'user' => $user,
-            'files' => $data['files'],
-            'logContent' => $data['logContent'],
-        ]);
+    /** @return array{0: array<string, mixed>, 1: array<string, list<string>>} */
+    private function userInput(?int $id): array
+    {
+        $data = ['name' => Request::post('name'), 'email' => Request::post('email'), 'role' => Request::post('role'), 'ficha' => Request::post('ficha')];
+        $errors = Validator::validate($data, ['name' => 'required|min:3|max:100', 'email' => 'required|email|max:150', 'role' => 'required', 'ficha' => 'max:50']);
+        if (!in_array($data['role'], self::ROLES, true)) {
+            $errors['role'] = ['Elige un rol de la lista.'];
+        }
+        if ($id === null || Request::raw('password') !== '') {
+            $errors += Validator::newPassword(Request::raw('password'), Request::raw('password_confirmation'));
+        }
+        $existing = isset($errors['email']) ? null : (new User())->findByEmail($data['email']);
+        if ($existing !== null && (int) $existing['id'] !== $id) {
+            $errors['email'][] = 'Este correo ya lo usa otra cuenta.';
+        }
+        $data['ficha'] = $data['ficha'] !== '' ? $data['ficha'] : null;
+
+        return [$data, $errors];
     }
 }

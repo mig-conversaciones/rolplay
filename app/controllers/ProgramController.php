@@ -5,11 +5,19 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Controller;
+use App\Core\HttpException;
+use App\Core\Request;
+use App\Core\UserMessageException;
+use App\Core\Validator;
 use App\Services\ProgramWorkflowService;
+use App\Services\PuterSettings;
+use App\Services\ScenarioGeneratorService;
 
 final class ProgramController extends Controller
 {
-    private ProgramWorkflowService $workflow;
+    private const int MAX_JSON_BYTES = 200_000;
+
+    private readonly ProgramWorkflowService $workflow;
 
     public function __construct()
     {
@@ -18,452 +26,156 @@ final class ProgramController extends Controller
 
     public function index(): void
     {
-        $user = $this->requireAnyRole(['instructor', 'admin']);
-        if ($user === null) {
-            return;
-        }
-
-        $this->view('programs/index', [
-            'title' => 'Programas',
-            'user' => $user,
-            'programs' => $this->workflow->listManageablePrograms($user),
-        ]);
+        $this->view('programs/index', ['title' => 'Programas', 'programs' => $this->workflow->listPrograms()]);
     }
 
     public function create(): void
     {
-        $user = $this->requireAnyRole(['instructor', 'admin']);
-        if ($user === null) {
-            return;
-        }
-
-        $this->view('programs/create', [
-            'title' => 'Cargar programa',
-            'user' => $user,
-            'errors' => [],
-            'old' => [
-                'title' => '',
-                'codigo_programa' => '',
-                'competencias' => '',
-                'perfil_egreso' => '',
-                'analysis_json' => '',
-                'analysis_source' => '',
-            ],
-        ]);
+        $this->form();
     }
 
     public function store(): void
     {
-        $this->csrfVerify();
-        $user = $this->requireAnyRole(['instructor', 'admin']);
-        if ($user === null) {
-            return;
-        }
+        $rawAnalysis = Request::raw('analysis_json');
+        $analysis = strlen($rawAnalysis) <= self::MAX_JSON_BYTES ? json_decode($rawAnalysis, true) : null;
+        $analysis = is_array($analysis) ? $this->workflow->cleanAnalysis($analysis) : null;
 
-        $title = $this->sanitize((string) ($_POST['title'] ?? ''));
-        $codigoPrograma = $this->sanitize((string) ($_POST['codigo_programa'] ?? ''));
-        $competencias = $this->sanitize((string) ($_POST['competencias'] ?? ''));
-        $perfilEgreso = $this->sanitize((string) ($_POST['perfil_egreso'] ?? ''));
-        $analysisJsonRaw = (string) ($_POST['analysis_json'] ?? '');
-        $analysisSource = $this->sanitize((string) ($_POST['analysis_source'] ?? ''));
-        $confirmDuplicate = (string) ($_POST['confirm_duplicate_title'] ?? '') === '1';
+        $data = [
+            'title' => Request::post('title') ?: ($analysis['nombre'] ?? ''),
+            'codigo_programa' => Request::post('codigo_programa') ?: ($analysis['codigo_programa'] ?? ''),
+            'competencias' => Request::postMultiline('competencias') ?: implode("\n", $analysis['competencias'] ?? []),
+            'perfil_egreso' => Request::postMultiline('perfil_egreso') ?: ($analysis['perfil_egresado'] ?? ''),
+        ];
+        $old = [...$data, 'analysis_json' => $analysis === null ? '' : $rawAnalysis];
 
-        $analysisData = null;
-        if ($analysisJsonRaw !== '') {
-            $decoded = json_decode($analysisJsonRaw, true);
-            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
-                $analysisData = $decoded;
-            }
-        }
-
-        if ($analysisData) {
-            if ($title === '' && !empty($analysisData['nombre'])) {
-                $title = $this->sanitize((string) $analysisData['nombre']);
-            }
-            if ($codigoPrograma === '' && !empty($analysisData['codigo_programa'])) {
-                $codigoPrograma = $this->sanitize((string) $analysisData['codigo_programa']);
-            }
-            if ($competencias === '' && !empty($analysisData['competencias']) && is_array($analysisData['competencias'])) {
-                $competencias = $this->sanitize(implode("\n", array_map('strval', $analysisData['competencias'])));
-            }
-            if ($perfilEgreso === '' && !empty($analysisData['perfil_egresado'])) {
-                $perfilEgreso = $this->sanitize((string) $analysisData['perfil_egresado']);
-            }
-        }
-
-        $errors = [];
-        $duplicateWarning = null;
-        if ($analysisJsonRaw !== '' && !$analysisData) {
-            $errors['analysis_json'][] = 'El analisis generado es invalido. Vuelve a analizar el PDF.';
-        }
-        if ($analysisJsonRaw === '' || !$analysisData) {
-            $errors['analysis_json'][] = 'Debes analizar el PDF antes de guardar el programa.';
-        }
-
-        $pdfPath = null;
-        $pdfOriginalName = null;
-        try {
-            $upload = $this->workflow->validateAndStorePdfUpload($_FILES['program_pdf'] ?? []);
-            $pdfPath = $upload['path'];
-            $pdfOriginalName = $upload['original_name'];
-        } catch (\RuntimeException $e) {
-            $errors['program_pdf'][] = $e->getMessage();
-        }
-
-        $validationErrors = $this->validate([
-            'title' => $title,
-            'competencias' => $competencias,
-            'perfil_egreso' => $perfilEgreso,
-        ], [
+        $errors = Validator::validate($data, [
             'title' => 'required|min:4|max:255',
-            'competencias' => 'required|min:20',
-            'perfil_egreso' => 'required|min:20',
+            'codigo_programa' => 'max:50',
+            'competencias' => 'required|min:20|max:20000',
+            'perfil_egreso' => 'required|min:20|max:20000',
         ]);
 
-        if (!empty($validationErrors)) {
-            $errors = array_merge_recursive($errors, $validationErrors);
-        }
-
-        if ($errors === [] && $codigoPrograma !== '') {
-            $existingByCode = $this->workflow->findDuplicateByCodigoPrograma($codigoPrograma);
-            if ($existingByCode) {
-                $errors['codigo_programa'][] = 'Ya existe un programa con ese codigo. Usa el programa existente.';
-                $duplicateWarning = [
-                    'type' => 'code',
-                    'program' => $existingByCode,
-                    'message' => 'Se detecto un programa existente con el mismo codigo. No se permiten duplicados por codigo_programa.',
-                ];
+        $duplicate = null;
+        if ($errors === []) {
+            $duplicate = $this->workflow->findDuplicate($data['codigo_programa'], $data['title']);
+            if ($duplicate !== null && $duplicate['type'] === 'code') {
+                $errors['codigo_programa'][] = 'Ya existe un programa con este código.';
+            } elseif ($duplicate !== null && Request::post('confirm_duplicate_title') !== '1') {
+                $errors['title'][] = 'Ya existe un programa con este título. Confirma si quieres crear otro.';
             }
         }
 
-        if ($errors === [] && $codigoPrograma === '') {
-            $existingByTitle = $this->workflow->findDuplicateByTitle($title);
-            if ($existingByTitle && !$confirmDuplicate) {
-                $errors['title'][] = 'Ya existe un programa con el mismo titulo. Confirma si aun deseas crear un duplicado.';
-                $duplicateWarning = [
-                    'type' => 'title',
-                    'program' => $existingByTitle,
-                    'message' => 'Se detecto coincidencia exacta por titulo. Puedes usar el programa existente o confirmar la creacion del duplicado.',
-                ];
+        $pdf = ['path' => null, 'original_name' => null];
+        if ($errors === []) {
+            try {
+                $pdf = $this->workflow->storePdfUpload($_FILES['program_pdf'] ?? []);
+            } catch (UserMessageException $error) {
+                $errors['program_pdf'][] = $error->getMessage();
             }
         }
 
-        if (!empty($errors)) {
-            $this->view('programs/create', [
-                'title' => 'Cargar programa',
-                'user' => $user,
-                'errors' => $errors,
-                'duplicateWarning' => $duplicateWarning,
-                'old' => [
-                    'title' => $title,
-                    'codigo_programa' => $codigoPrograma,
-                    'competencias' => $competencias,
-                    'perfil_egreso' => $perfilEgreso,
-                    'analysis_json' => $analysisJsonRaw,
-                    'analysis_source' => $analysisSource,
-                    'confirm_duplicate_title' => $confirmDuplicate ? '1' : '0',
-                ],
-            ]);
+        if ($errors !== []) {
+            $this->form($old, $errors, $duplicate);
             return;
         }
 
-        try {
-            $programId = $this->workflow->createProgram(
-                $user,
-                $title,
-                $codigoPrograma,
-                $competencias,
-                $perfilEgreso,
-                $analysisData,
-                $pdfPath,
-                $pdfOriginalName
-            );
-        } catch (\Throwable $e) {
-            error_log('Error creando programa: ' . $e->getMessage());
-            $this->view('programs/create', [
-                'title' => 'Cargar programa',
-                'user' => $user,
-                'errors' => ['program' => ['No se pudo guardar el programa.']],
-                'old' => [
-                    'title' => $title,
-                    'codigo_programa' => $codigoPrograma,
-                    'competencias' => $competencias,
-                    'perfil_egreso' => $perfilEgreso,
-                    'analysis_json' => $analysisJsonRaw,
-                    'analysis_source' => $analysisSource,
-                ],
-            ]);
-            return;
-        }
-
-        $this->redirect('/instructor/programs/' . $programId);
+        $id = $this->workflow->createProgram($this->user()['id'], $data, $analysis, $pdf['path'], $pdf['original_name']);
+        $this->redirectWithFlash("/instructor/programs/{$id}", 'success', 'El programa quedó guardado.');
     }
 
     public function show(string $id): void
     {
-        $user = $this->requireAnyRole(['instructor', 'admin']);
-        if ($user === null) {
-            return;
-        }
-
-        $programId = (int) $id;
-        if ($programId <= 0) {
-            $this->redirect('/instructor/programs');
-            return;
-        }
-
-        $program = $this->workflow->findManageableProgram($user, $programId);
-        if (!$program) {
-            $program = $this->workflow->findAccessibleProgram($user, $programId);
-        }
-        if (!$program) {
-            $this->abortNotFound('Programa no encontrado');
-            return;
-        }
-
-        $showData = $this->workflow->loadProgramShowData($programId);
-
+        $program = $this->program((int) $id);
+        $puter = PuterSettings::forClient();
         $this->view('programs/show', [
+            'title' => $program['title'],
             'program' => $program,
-            'scenarios' => $showData['scenarios'],
-            'softSkills' => $showData['softSkills'],
-            'user' => $user,
+            ...$this->workflow->loadProgramShowData((int) $id),
+            'canManage' => $this->workflow->canManage($this->user(), $program),
+            'puter' => $puter,
+            'usesPuter' => $puter['enabled'],
         ]);
     }
 
-    public function downloadPdf(string $id): void
+    public function downloadPdf(string $id): never
     {
-        $user = $this->requireAnyRole(['instructor', 'admin']);
-        if ($user === null) {
-            return;
+        $program = $this->program((int) $id);
+        $path = $this->workflow->resolveStoredPdfPath((string) ($program['pdf_path'] ?? ''));
+        if ($path === null) {
+            $this->redirectWithFlash("/instructor/programs/{$id}", 'error', 'El PDF de este programa no está disponible.');
         }
-
-        $programId = (int) $id;
-        if ($programId <= 0) {
-            $this->redirect('/instructor/programs');
-            return;
-        }
-
-        $program = $this->workflow->findManageableProgram($user, $programId);
-        if (!$program) {
-            $program = $this->workflow->findAccessibleProgram($user, $programId);
-        }
-        if (!$program) {
-            $this->abortNotFound('Programa no encontrado');
-            return;
-        }
-
-        $filepath = $this->workflow->resolveStoredPdfPath((string) ($program['pdf_path'] ?? ''));
-        if ($filepath === null || !is_file($filepath)) {
-            $this->flash('error', 'El PDF del programa no esta disponible.');
-            $this->redirect('/instructor/programs/' . $programId);
-            return;
-        }
-
-        $downloadName = basename((string) ($program['pdf_original_name'] ?? basename($filepath)));
-
-        header('Content-Type: application/pdf');
-        header('Content-Disposition: inline; filename="' . $downloadName . '"');
-        header('Content-Length: ' . filesize($filepath));
-        header('X-Content-Type-Options: nosniff');
-        header('Cache-Control: private, max-age=0, must-revalidate');
-        header('Pragma: public');
-
-        readfile($filepath);
-        exit;
+        $this->sendFile($path, basename((string) ($program['pdf_original_name'] ?: $path)), inline: true);
     }
 
-    public function analyze(string $id): void
+    public function analyze(string $id): never
     {
-        $this->csrfVerify();
-        $user = $this->requireAnyRole(['instructor', 'admin']);
-        if ($user === null) {
-            return;
-        }
+        $flash = $this->workflow->analyzeProgram($this->manageable((int) $id));
+        $this->redirectWithFlash("/instructor/programs/{$id}", $flash['type'], $flash['message']);
+    }
 
-        $programId = (int) $id;
-        if ($programId <= 0) {
-            $this->redirect('/instructor/programs');
-            return;
-        }
-
-        $program = $this->workflow->findAccessibleProgram($user, $programId);
-        if (!$program) {
-            $this->abortNotFound('Programa no encontrado');
-            return;
+    public function saveGeneratedScenario(string $id): never
+    {
+        $this->manageable((int) $id);
+        $raw = (string) file_get_contents('php://input', length: self::MAX_JSON_BYTES + 1);
+        $payload = strlen($raw) <= self::MAX_JSON_BYTES ? json_decode($raw, true) : null;
+        if (!is_array($payload)) {
+            throw new HttpException(400, 'El escenario generado no se pudo leer. Genera uno nuevo.');
         }
 
         try {
-            $flash = $this->workflow->analyzeProgram($programId, $program);
-            $this->flash($flash['type'], $flash['message']);
-        } catch (\Throwable $e) {
-            error_log('Error analizando programa: ' . $e->getMessage());
-            $this->flash('error', 'Error al analizar: ' . $e->getMessage());
+            $scenario = (new ScenarioGeneratorService())->validateScenarioPayload($payload);
+        } catch (UserMessageException $error) {
+            throw new HttpException(422, $error->getMessage());
         }
 
-        $this->redirect('/instructor/programs/' . $programId);
-    }
-
-    public function analyzeAsync(string $id): void
-    {
-        $this->csrfVerify();
-        $user = $this->requireAnyRole(['instructor', 'admin']);
-        if ($user === null) {
-            return;
-        }
-
-        $programId = (int) $id;
-        if ($programId <= 0) {
-            $this->json(['ok' => false, 'message' => 'Programa invalido.'], 400);
-        }
-
-        $program = $this->workflow->findAccessibleProgram($user, $programId);
-        if (!$program) {
-            $this->json(['ok' => false, 'message' => 'Programa no encontrado.'], 404);
-        }
-
-        ignore_user_abort(true);
-        set_time_limit(0);
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_write_close();
-        }
-
-        $payload = json_encode([
-            'ok' => true,
-            'status' => 'processing',
-            'program_id' => $programId,
-        ], JSON_UNESCAPED_UNICODE) ?: '{"ok":true,"status":"processing"}';
-
-        if (ob_get_level() > 0) {
-            @ob_end_clean();
-        }
-        ob_start();
-        echo $payload;
-        $size = ob_get_length();
-
-        header('Content-Type: application/json; charset=utf-8');
-        header('Content-Encoding: none');
-        header('Content-Length: ' . $size);
-        header('Connection: close');
-
-        ob_end_flush();
-        flush();
-
-        if (function_exists('fastcgi_finish_request')) {
-            fastcgi_finish_request();
-        }
-
-        $this->workflow->analyzeProgramAsync($programId, $program, (int) $user['id']);
-    }
-
-    public function analysisStatus(string $id): void
-    {
-        $user = $this->getAuthUser();
-        if ($user === null) {
-            $this->json(['ok' => false, 'message' => 'No autenticado.'], 401);
-        }
-
-        if (!in_array($user['role'], ['instructor', 'admin'], true)) {
-            $this->json(['ok' => false, 'message' => 'Sin permisos.'], 403);
-        }
-
-        $programId = (int) $id;
-        if ($programId <= 0) {
-            $this->json(['ok' => false, 'message' => 'Programa invalido.'], 400);
-        }
-
-        $program = $this->workflow->findAccessibleProgram($user, $programId);
-        if (!$program) {
-            $this->json(['ok' => false, 'message' => 'Programa no encontrado.'], 404);
-        }
-
-        $analysisStatus = (string) ($program['estado_analisis'] ?? 'PENDIENTE');
-        $response = [
-            'ok' => true,
-            'status' => $analysisStatus,
-        ];
-
-        if ($analysisStatus === 'COMPLETADO') {
-            $response['analysis'] = $program['analysis'] ?? null;
-        }
-
-        $this->json($response);
-    }
-
-    public function saveGeneratedScenario(string $id): void
-    {
-        $this->csrfVerify();
-        $user = $this->getAuthUser();
-        if ($user === null || !in_array($user['role'], ['instructor', 'admin'], true)) {
-            $this->json(['ok' => false, 'message' => 'No autorizado.'], 403);
-        }
-
-        $programId = (int) $id;
-        if ($programId <= 0) {
-            $this->json(['ok' => false, 'message' => 'ID de programa invalido.'], 400);
-        }
-
-        $program = $this->workflow->findAccessibleProgram($user, $programId);
-        if (!$program) {
-            $this->json(['ok' => false, 'message' => 'Programa no encontrado.'], 404);
-        }
-
-        $data = json_decode((string) file_get_contents('php://input'), true);
-        if (json_last_error() !== JSON_ERROR_NONE || !is_array($data)) {
-            $this->json(['ok' => false, 'message' => 'JSON invalido.'], 400);
-        }
-
-        try {
-            $generator = new \App\Services\ScenarioGeneratorService();
-            $scenarioId = $this->workflow->saveGeneratedScenario($programId, $generator->validateScenarioPayload($data));
-            $this->json(['ok' => true, 'message' => 'Escenario guardado con ID: ' . $scenarioId]);
-        } catch (\Throwable $e) {
-            error_log('Error al guardar escenario IA: ' . $e->getMessage());
-            $this->json(['ok' => false, 'message' => $e->getMessage()], 500);
-        }
+        $this->json(['success' => true, 'scenario_id' => $this->workflow->saveGeneratedScenario((int) $id, $scenario)], 201);
     }
 
     public function learnerIndex(): void
     {
-        $user = $this->requireAuth();
-        if ($user === null) {
-            return;
-        }
-
-        $this->view('programs/learner_index', [
-            'title' => 'Programas de Formacion',
-            'user' => $user,
-            'programs' => $this->workflow->listLearnerPrograms(),
-        ]);
+        $this->view('programs/learner_index', ['title' => 'Programas de formación', 'programs' => $this->workflow->listLearnerPrograms()]);
     }
 
-    public function delete(string $id): void
+    public function delete(string $id): never
     {
-        $this->csrfVerify();
-        $user = $this->requireAnyRole(['instructor', 'admin']);
-        if ($user === null) {
-            return;
-        }
+        $this->workflow->deleteProgram($this->manageable((int) $id));
+        $this->redirectWithFlash('/instructor/programs', 'success', 'El programa quedó eliminado.');
+    }
 
-        $programId = (int) $id;
-        if ($programId <= 0) {
-            $this->redirect('/instructor/programs');
-            return;
-        }
+    /** @return array<string, mixed> */
+    private function program(int $id): array
+    {
+        return $this->workflow->findProgram($id) ?? $this->notFound('No encontramos este programa.');
+    }
 
-        $program = $this->workflow->findManageableProgram($user, $programId);
-        if (!$program) {
-            $this->redirectWithFlash('/instructor/programs', 'error', 'Programa no encontrado o no tienes permisos para eliminarlo.');
-            return;
-        }
+    /** @return array<string, mixed> */
+    private function manageable(int $id): array
+    {
+        $program = $this->program($id);
 
-        try {
-            $this->workflow->deleteProgram($programId);
-            $this->flash('success', 'Programa eliminado correctamente.');
-        } catch (\Throwable $e) {
-            $this->flash('error', 'Error al eliminar el programa: ' . $e->getMessage());
-        }
+        return $this->workflow->canManage($this->user(), $program)
+            ? $program
+            : throw new HttpException(403, 'Solo quien creó el programa puede modificarlo.');
+    }
 
-        $this->redirect('/instructor/programs');
+    /**
+     * @param array<string, mixed> $old
+     * @param array<string, list<string>> $errors
+     * @param array{type: string, program: array<string, mixed>}|null $duplicate
+     */
+    private function form(array $old = [], array $errors = [], ?array $duplicate = null): void
+    {
+        if ($errors !== []) {
+            http_response_code(422);
+        }
+        $puter = PuterSettings::forClient();
+        $this->view('programs/create', [
+            'title' => 'Cargar programa',
+            'old' => $old,
+            'errors' => $errors,
+            'duplicate' => $duplicate,
+            'puter' => $puter,
+            'usesPuter' => $puter['enabled'],
+        ]);
     }
 }

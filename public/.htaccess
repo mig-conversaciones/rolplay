@@ -1,8 +1,15 @@
+Options -Indexes
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
-
-    # Send all requests to index.php if the file/dir does not exist
     RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteRule ^ index.php [QSA,L]
+    RewriteRule ^ index.php [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    # Los recursos llevan su versión en la dirección, así que pueden guardarse un año.
+    <FilesMatch "\.(css|js|mjs|svg|webp|png|jpg|woff2)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
 </IfModule>

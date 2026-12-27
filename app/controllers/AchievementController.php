@@ -5,454 +5,169 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Controller;
+use App\Core\Request;
+use App\Core\Validator;
 use App\Models\Achievement;
 use App\Models\SystemSetting;
 
-/**
- * Controlador de Logros
- * RF-018: Sistema de Logros y Gamificación
- * RF-019: Ranking y Competencia
- */
 final class AchievementController extends Controller
 {
-    /**
-     * Muestra la galería de logros del usuario
-     */
+    private readonly Achievement $achievements;
+
+    public function __construct()
+    {
+        $this->achievements = new Achievement();
+    }
+
     public function index(): void
     {
-        $user = $this->getAuthUser();
-        if (!$user) {
-            $this->redirect('/login');
-            return;
-        }
-
         if (SystemSetting::get('gamification_achievements_enabled', '1') !== '1') {
-            $_SESSION['flash'] = [
-                'type' => 'warning',
-                'message' => 'El sistema de logros estÃ¡ deshabilitado temporalmente.',
-            ];
-            $this->redirect('/scenarios');
-            return;
+            $this->redirectWithFlash('/scenarios', 'warning', 'Los logros están desactivados por ahora.');
         }
 
-        $achievementModel = new Achievement();
-
-        // Obtener todos los logros con estado de desbloqueo
-        $achievements = $achievementModel->getAllWithUserStatus((int)$user['id']);
-
-        // Agrupar por categoría
+        $list = $this->achievements->getAllWithUserStatus($this->user()['id']);
         $grouped = [];
-        foreach ($achievements as $achievement) {
-            $category = $achievement['category'] ?? 'general';
-            if (!isset($grouped[$category])) {
-                $grouped[$category] = [];
-            }
-            $grouped[$category][] = $achievement;
+        foreach ($list as $achievement) {
+            $grouped[$achievement['category'] ?? 'general'][] = $achievement;
         }
-
-        // Calcular estadísticas
-        $total = count($achievements);
-        $unlocked = count(array_filter($achievements, fn($a) => !empty($a['is_unlocked'])));
-        $percentage = $total > 0 ? round(($unlocked / $total) * 100, 1) : 0;
 
         $this->view('achievements/index', [
-            'title' => 'Mis Logros',
-            'user' => $user,
+            'title' => 'Mis logros',
             'achievements' => $grouped,
-            'stats' => [
-                'total' => $total,
-                'unlocked' => $unlocked,
-                'percentage' => $percentage,
-            ],
+            'total' => count($list),
+            'unlocked' => count(array_filter($list, static fn(array $a): bool => (bool) $a['is_unlocked'])),
         ]);
     }
 
-    /**
-     * Muestra el ranking global
-     */
     public function ranking(): void
     {
-        $user = $this->getAuthUser();
-
         if (SystemSetting::get('gamification_ranking_enabled', '1') !== '1') {
-            $_SESSION['flash'] = [
-                'type' => 'warning',
-                'message' => 'El ranking estÃ¡ deshabilitado temporalmente.',
-            ];
-            $this->redirect('/achievements');
-            return;
+            $this->redirectWithFlash('/scenarios', 'warning', 'El ranking está desactivado por ahora.');
         }
 
-        $achievementModel = new Achievement();
-
-        // Obtener tipo de ranking (general, competence, soft_skill, dynamic_consolidated)
-        $type = $this->sanitize((string)($_GET['type'] ?? 'dynamic_consolidated'));
-        $competence = $this->sanitize((string)($_GET['competence'] ?? ''));
-        $softSkill = $this->sanitize((string)($_GET['soft_skill'] ?? ''));
-
-        // Obtener lista de soft skills disponibles para filtros
-        $availableSoftSkills = $achievementModel->getAllUniqueSoftSkills();
-
-        // Seleccionar tipo de ranking
-        if ($type === 'soft_skill' && !empty($softSkill)) {
-            // Ranking por soft skill dinámica específica
-            $ranking = $achievementModel->getRankingByDynamicSoftSkill($softSkill, 50);
-        } elseif ($type === 'competence' && !empty($competence)) {
-            // Ranking por competencia estática (legacy)
-            $ranking = $achievementModel->getRankingByCompetence($competence, 50);
-        } elseif ($type === 'dynamic_consolidated') {
-            // Ranking consolidado de escenarios dinámicos (nuevo default)
-            $ranking = $achievementModel->getRankingConsolidatedSoftSkills(50);
-        } else {
-            // Ranking general por puntos
-            $ranking = $achievementModel->getRanking(50);
-        }
-
-        // Encontrar posición del usuario actual
-        $userPosition = null;
-        if ($user) {
-            foreach ($ranking as $index => $entry) {
-                if ((int)$entry['id'] === (int)$user['id']) {
-                    $userPosition = $index + 1;
-                    break;
-                }
-            }
-        }
+        $skill = Request::query('skill');
+        $skills = $this->achievements->rankableSkills();
+        $type = match (true) {
+            $skill !== '' && in_array($skill, $skills, true) => 'skill',
+            Request::query('type') === 'dynamic' => 'dynamic',
+            default => 'general',
+        };
+        $ranking = match ($type) {
+            'skill' => $this->achievements->rankingBySkill($skill, 50),
+            'dynamic' => $this->achievements->rankingByDynamicSessions(50),
+            default => $this->achievements->rankingByPoints(50),
+        };
+        $position = array_search($this->user()['id'], array_map(static fn(array $r): int => (int) $r['id'], $ranking), true);
 
         $this->view('achievements/ranking', [
             'title' => 'Ranking',
-            'user' => $user,
             'ranking' => $ranking,
             'type' => $type,
-            'competence' => $competence,
-            'softSkill' => $softSkill,
-            'availableSoftSkills' => $availableSoftSkills,
-            'userPosition' => $userPosition,
+            'skill' => $type === 'skill' ? $skill : '',
+            'skills' => $skills,
+            'position' => $position === false ? null : $position + 1,
         ]);
     }
 
-    /**
-     * API: Verifica y desbloquea logros para un usuario
-     * Se llama automáticamente después de completar una sesión
-     */
-    public function checkUnlocks(): void
-    {
-        $this->csrfVerify();
-        header('Content-Type: application/json');
-
-        $user = $this->getAuthUser();
-        if (!$user) {
-            echo json_encode(['success' => false, 'message' => 'No autenticado']);
-            return;
-        }
-
-        $achievementModel = new Achievement();
-        $newUnlocks = $achievementModel->checkAndUnlockAchievements((int)$user['id']);
-
-        echo json_encode([
-            'success' => true,
-            'unlocked' => count($newUnlocks),
-            'achievements' => $newUnlocks,
-        ]);
-    }
-
-    /**
-     * Muestra detalles de un logro específico
-     */
     public function show(string $id): void
     {
-        $user = $this->getAuthUser();
-        if (!$user) {
-            $this->redirect('/login');
-            return;
-        }
-
-        $achievementId = (int)$id;
-        if ($achievementId <= 0) {
-            $this->redirect('/achievements');
-            return;
-        }
-
-        $achievementModel = new Achievement();
-        $achievement = $achievementModel->findById($achievementId);
-
-        if (!$achievement) {
-            http_response_code(404);
-            $this->view('errors/404', ['title' => 'Logro no encontrado']);
-            return;
-        }
-
-        // Verificar si el usuario lo tiene desbloqueado
-        $isUnlocked = $achievementModel->hasUnlocked((int)$user['id'], $achievementId);
-
+        $achievement = $this->achievements->findById((int) $id) ?? $this->notFound('No encontramos este logro.');
         $this->view('achievements/show', [
             'title' => $achievement['name'],
-            'user' => $user,
             'achievement' => $achievement,
-            'isUnlocked' => $isUnlocked,
+            'isUnlocked' => $this->achievements->hasUnlocked($this->user()['id'], (int) $id),
         ]);
     }
 
-    /**
-     * Vista de administración de logros (solo admin/instructor)
-     */
     public function manage(): void
     {
-        $user = $this->getAuthUser();
-        if (!$user || !in_array($user['role'], ['instructor', 'admin'], true)) {
-            $this->redirect('/');
-            return;
-        }
-
-        $achievementModel = new Achievement();
-        $achievements = $achievementModel->getAll();
-        $stats = $achievementModel->getStats();
-
-        $this->view('achievements/manage', [
-            'title' => 'Gestionar Logros',
-            'user' => $user,
-            'achievements' => $achievements,
-            'stats' => $stats,
-        ]);
+        $this->view('achievements/manage', ['title' => 'Gestionar logros', 'achievements' => $this->achievements->getAll(), 'stats' => $this->achievements->getStats()]);
     }
 
-    /**
-     * Formulario para crear nuevo logro
-     */
     public function create(): void
     {
-        $user = $this->getAuthUser();
-        if (!$user || !in_array($user['role'], ['instructor', 'admin'], true)) {
-            $this->redirect('/');
-            return;
-        }
-
-        $this->view('achievements/create', [
-            'title' => 'Crear Logro',
-            'user' => $user,
-            'errors' => [],
-            'old' => [],
-        ]);
+        $this->form(null);
     }
 
-    /**
-     * Guarda un nuevo logro
-     */
     public function store(): void
     {
-        $this->csrfVerify();
-        $user = $this->getAuthUser();
-        if (!$user || !in_array($user['role'], ['instructor', 'admin'], true)) {
-            $this->redirect('/');
+        [$data, $errors] = $this->input();
+        if ($errors !== []) {
+            $this->form(null, $data, $errors);
             return;
         }
 
-        $name = $this->sanitize((string)($_POST['name'] ?? ''));
-        $description = $this->sanitize((string)($_POST['description'] ?? ''));
-        $icon = $this->sanitize((string)($_POST['icon'] ?? 'fa-trophy'));
-        $category = $this->sanitize((string)($_POST['category'] ?? 'general'));
-        $requirementType = $this->sanitize((string)($_POST['requirement_type'] ?? ''));
-        $requirementValue = (int)($_POST['requirement_value'] ?? 0);
-        $points = (int)($_POST['points'] ?? 100);
-        $isActive = isset($_POST['is_active']) ? 1 : 0;
-
-        $errors = $this->validate([
-            'name' => $name,
-            'description' => $description,
-            'requirement_type' => $requirementType,
-            'requirement_value' => $requirementValue,
-            'points' => $points,
-        ], [
-            'name' => 'required|min:3|max:100',
-            'description' => 'required|min:10|max:255',
-            'requirement_type' => 'required',
-            'requirement_value' => 'required|min:1',
-            'points' => 'required|min:10',
-        ]);
-
-        if (!empty($errors)) {
-            $this->view('achievements/create', [
-                'title' => 'Crear Logro',
-                'user' => $user,
-                'errors' => $errors,
-                'old' => $_POST,
-            ]);
-            return;
-        }
-
-        $achievementModel = new Achievement();
-        $achievementId = $achievementModel->create([
-            'name' => $name,
-            'description' => $description,
-            'icon' => $icon,
-            'category' => $category,
-            'requirement_type' => $requirementType,
-            'requirement_value' => $requirementValue,
-            'points' => $points,
-            'is_active' => $isActive,
-        ]);
-
-        $_SESSION['flash'] = [
-            'type' => 'success',
-            'message' => 'Logro creado exitosamente.',
-        ];
-
-        $this->redirect('/achievements/manage');
+        $this->achievements->create($data);
+        $this->redirectWithFlash('/achievements/manage', 'success', 'El logro quedó creado.');
     }
 
-    /**
-     * Muestra el formulario de edición de un logro
-     */
     public function edit(string $id): void
     {
-        $user = $this->getAuthUser();
-        if (!$user || !in_array($user['role'], ['instructor', 'admin'], true)) {
-            $this->redirect('/');
-            return;
-        }
-
-        $achievementId = (int)$id;
-        if ($achievementId <= 0) {
-            $this->redirect('/achievements/manage');
-            return;
-        }
-
-        $achievementModel = new Achievement();
-        $achievement = $achievementModel->findById($achievementId);
-
-        if (!$achievement) {
-            $_SESSION['flash'] = [
-                'type' => 'error',
-                'message' => 'Logro no encontrado.',
-            ];
-            $this->redirect('/achievements/manage');
-            return;
-        }
-
-        $this->view('achievements/edit', [
-            'title' => 'Editar Logro',
-            'user' => $user,
-            'achievement' => $achievement,
-            'errors' => $_SESSION['errors'] ?? [],
-            'old' => $_SESSION['old'] ?? [],
-        ], 'main');
-
-        unset($_SESSION['errors'], $_SESSION['old']);
+        $achievement = $this->achievements->findById((int) $id) ?? $this->notFound('No encontramos este logro.');
+        $this->form((int) $id, $achievement);
     }
 
-    /**
-     * Actualiza un logro existente
-     */
     public function update(string $id): void
     {
-        $this->csrfVerify();
-        $user = $this->getAuthUser();
-        if (!$user || !in_array($user['role'], ['instructor', 'admin'], true)) {
-            $this->redirect('/');
+        $this->achievements->findById((int) $id) ?? $this->notFound('No encontramos este logro.');
+        [$data, $errors] = $this->input();
+        if ($errors !== []) {
+            $this->form((int) $id, $data, $errors);
             return;
         }
 
-        $achievementId = (int)$id;
-        if ($achievementId <= 0) {
-            $this->redirect('/achievements/manage');
-            return;
-        }
+        $this->achievements->update((int) $id, $data);
+        $this->redirectWithFlash('/achievements/manage', 'success', 'Los cambios del logro quedaron guardados.');
+    }
 
-        // Validar datos
-        $errors = [];
-        $name = $this->sanitize((string)($_POST['name'] ?? ''));
-        $description = $this->sanitize((string)($_POST['description'] ?? ''));
-        $icon = $this->sanitize((string)($_POST['icon'] ?? ''));
-        $category = $this->sanitize((string)($_POST['category'] ?? ''));
-        $points = (int)($_POST['points'] ?? 0);
-        $requirementType = $this->sanitize((string)($_POST['requirement_type'] ?? ''));
-        $requirementValue = (int)($_POST['requirement_value'] ?? 0);
-        $isActive = isset($_POST['is_active']) ? 1 : 0;
+    public function delete(string $id): never
+    {
+        $this->achievements->deactivate((int) $id);
+        $this->redirectWithFlash('/achievements/manage', 'success', 'El logro quedó desactivado. Quien ya lo tenía lo conserva.');
+    }
 
-        if (empty($name)) {
-            $errors['name'] = ['El título es requerido.'];
-        }
-
-        if (empty($description)) {
-            $errors['description'] = ['La descripción es requerida.'];
-        }
-
-        if (empty($icon)) {
-            $errors['icon'] = ['El icono es requerido.'];
-        }
-
-        if (empty($category)) {
-            $errors['category'] = ['La categoría es requerida.'];
-        }
-
-        if ($points < 0) {
-            $errors['points'] = ['Los puntos deben ser un valor positivo.'];
-        }
-
-        if (empty($requirementType)) {
-            $errors['requirement_type'] = ['El tipo de requisito es requerido.'];
-        }
-
-        if ($requirementValue <= 0) {
-            $errors['requirement_value'] = ['El valor del requisito debe ser mayor que 0.'];
-        }
-
-        if (!empty($errors)) {
-            $_SESSION['errors'] = $errors;
-            $_SESSION['old'] = $_POST;
-            $this->redirect('/achievements/' . $achievementId . '/edit');
-            return;
-        }
-
-        // Actualizar logro
-        $achievementModel = new Achievement();
+    /** @return array{0: array<string, mixed>, 1: array<string, list<string>>} */
+    private function input(): array
+    {
         $data = [
-            'name' => $name,
-            'description' => $description,
-            'icon' => $icon,
-            'category' => $category,
-            'points' => $points,
-            'requirement_type' => $requirementType,
-            'requirement_value' => $requirementValue,
-            'is_active' => $isActive,
+            'name' => Request::post('name'),
+            'description' => Request::post('description'),
+            'icon' => Request::post('icon'),
+            'category' => Request::post('category'),
+            'requirement_type' => Request::post('requirement_type'),
+            'requirement_value' => Request::postInt('requirement_value'),
+            'points' => Request::postInt('points', -1),
+            'is_active' => isset($_POST['is_active']),
         ];
+        $errors = Validator::validate($data, [
+            'name' => 'required|min:3|max:100',
+            'description' => 'required|min:10|max:255',
+            'requirement_value' => 'between:1,100000',
+            'points' => 'between:0,10000',
+        ]);
+        foreach (['icon' => Achievement::ICONS, 'category' => Achievement::CATEGORIES, 'requirement_type' => array_keys(Achievement::REQUIREMENTS)] as $field => $allowed) {
+            if (!in_array($data[$field], $allowed, true)) {
+                $errors[$field][] = 'Elige una opción de la lista.';
+            }
+        }
 
-        $achievementModel->update($achievementId, $data);
-
-        $_SESSION['flash'] = [
-            'type' => 'success',
-            'message' => 'Logro actualizado exitosamente.',
-        ];
-
-        $this->redirect('/achievements/manage');
+        return [$data, $errors];
     }
 
     /**
-     * Elimina un logro
+     * @param array<string, mixed> $data
+     * @param array<string, list<string>> $errors
      */
-    public function delete(string $id): void
+    private function form(?int $id, array $data = [], array $errors = []): void
     {
-        $this->csrfVerify();
-        $user = $this->getAuthUser();
-        if (!$user || !in_array($user['role'], ['instructor', 'admin'], true)) {
-            $this->redirect('/');
-            return;
+        if ($errors !== []) {
+            http_response_code(422);
         }
-
-        $achievementId = (int)$id;
-        if ($achievementId <= 0) {
-            $this->redirect('/achievements/manage');
-            return;
-        }
-
-        $achievementModel = new Achievement();
-        $achievementModel->delete($achievementId);
-
-        $_SESSION['flash'] = [
-            'type' => 'success',
-            'message' => 'Logro eliminado exitosamente.',
-        ];
-
-        $this->redirect('/achievements/manage');
+        $this->view('achievements/form', [
+            'title' => $id === null ? 'Crear logro' : 'Editar logro',
+            'achievementId' => $id,
+            'old' => $data,
+            'errors' => $errors,
+        ]);
     }
 }

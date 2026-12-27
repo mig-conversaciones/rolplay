@@ -1,0 +1,14 @@
+parameters:
+    level: 6
+    paths:
+        - app
+        - public/index.php
+        - scripts
+        - tests
+    excludePaths:
+        - app/views
+    ignoreErrors:
+        # Plantillas de texto con estructuras variables: sus formas se comprueban en las pruebas.
+        -
+            identifier: missingType.iterableValue
+            path: app/services/DynamicScenarioService.php
