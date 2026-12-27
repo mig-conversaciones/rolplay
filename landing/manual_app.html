@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manual de Usuario | RolPlay EDU</title>
+
+    <!-- Fonts: Outfit for Modern/Tech feel -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;700&display=swap" rel="stylesheet">
+
+    <!-- External Libs -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.13.3/dist/cdn.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Custom Neumorphism Styles -->
+    <link rel="stylesheet" href="assets/css/styles.css">
+    <link rel="icon" href="assets/img/logo.png" type="image/x-icon">
+
+    <style>
+        .neu-active {
+            box-shadow: inset 5px 5px 10px #bebebe, inset -5px -5px 10px #ffffff;
+            color: #16a34a;
+            /* text-green-600 */
+        }
+
+        /* Markdown-like styling for content */
+        .prose h2 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            margin-top: 2rem;
+            margin-bottom: 1rem;
+            color: #374151;
+        }
+
+        .prose h3 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-top: 1.5rem;
+            margin-bottom: 0.75rem;
+            color: #4b5563;
+        }
+
+        .prose ul {
+            list-style-type: disc;
+            padding-left: 1.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .prose ol {
+            list-style-type: decimal;
+            padding-left: 1.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .prose p {
+            margin-bottom: 1rem;
+            line-height: 1.6;
+            color: #6b7280;
+        }
+
+        .prose strong {
+            font-weight: 600;
+            color: #1f2937;
+        }
+
+        .prose code {
+            background-color: #f3f4f6;
+            padding: 0.2rem 0.4rem;
+            rounded: 0.25rem;
+            font-family: monospace;
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+
+<body class="bg-[#e0e5ec] text-gray-700 font-['Outfit'] min-h-screen flex flex-col" x-data="{ currentTab: 'aprendiz' }">
+
+    <!-- Navbar -->
+    <nav class="fixed w-full z-50 transition-all duration-300 px-6 py-4 neu-nav">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <a href="index.html" class="flex items-center space-x-3">
+                <img src="assets/img/logo.png" alt="RolPlay EDU Logo" class="h-10 w-auto">
+                <span class="text-xl font-bold tracking-tight text-gray-700">RolPlay <span
+                        class="text-green-600">EDU</span></span>
+            </a>
+            <div class="flex space-x-4 items-center">
+                <a href="index.html"
+                    class="hidden md:inline-block text-gray-500 hover:text-gray-800 font-medium transition">Volver al
+                    Inicio</a>
+                <a href="index.html"
+                    class="neu-btn-primary px-4 py-2 rounded-full text-xs font-bold md:hidden">Volver</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Header -->
+    <header class="pt-32 pb-10 px-6 text-center">
+        <h1 class="text-4xl font-bold text-gray-700 text-neu-emboss mb-4">Manual de Usuario</h1>
+        <p class="text-gray-500 max-w-2xl mx-auto">Toda la documentación necesaria para sacar el máximo provecho a
+            RolPlay EDU, seas aprendiz, instructor o administrador.</p>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow container mx-auto px-6 pb-20 max-w-6xl">
+
+        <div class="grid md:grid-cols-4 gap-8">
+            <!-- Sidebar Navigation -->
+            <div class="md:col-span-1 space-y-4">
+                <div class="neu-flat p-6 rounded-3xl sticky top-28">
+                    <h3 class="text-lg font-bold text-gray-700 mb-6 pl-2 border-l-4 border-green-500">Roles</h3>
+                    <nav class="space-y-3">
+                        <button @click="currentTab = 'aprendiz'"
+                            :class="{ 'neu-active': currentTab === 'aprendiz', 'neu-flat hover:text-green-600': currentTab !== 'aprendiz' }"
+                            class="w-full text-left px-4 py-3 rounded-xl font-medium transition-all duration-300 flex items-center gap-3">
+                            <i class="fa-solid fa-user-graduate"></i> Aprendiz
+                        </button>
+                        <button @click="currentTab = 'instructor'"
+                            :class="{ 'neu-active': currentTab === 'instructor', 'neu-flat hover:text-green-600': currentTab !== 'instructor' }"
+                            class="w-full text-left px-4 py-3 rounded-xl font-medium transition-all duration-300 flex items-center gap-3">
+                            <i class="fa-solid fa-chalkboard-user"></i> Instructor
+                        </button>
+                        <button @click="currentTab = 'admin'"
+                            :class="{ 'neu-active': currentTab === 'admin', 'neu-flat hover:text-green-600': currentTab !== 'admin' }"
+                            class="w-full text-left px-4 py-3 rounded-xl font-medium transition-all duration-300 flex items-center gap-3">
+                            <i class="fa-solid fa-user-gear"></i> Administrador
+                        </button>
+                        <button @click="currentTab = 'tecnico'"
+                            :class="{ 'neu-active': currentTab === 'tecnico', 'neu-flat hover:text-green-600': currentTab !== 'tecnico' }"
+                            class="w-full text-left px-4 py-3 rounded-xl font-medium transition-all duration-300 flex items-center gap-3">
+                            <i class="fa-solid fa-code"></i> Técnico
+                        </button>
+                    </nav>
+                </div>
+            </div>
+
+            <!-- Content Area -->
+            <div class="md:col-span-3">
+                <div class="neu-concave p-8 md:p-12 rounded-3xl min-h-[500px]">
+
+                    <!-- APRENDIZ -->
+                    <div x-show="currentTab === 'aprendiz'" x-transition:enter="transition ease-out duration-300"
+                        x-transition:enter-start="opacity-0 translate-y-4"
+                        x-transition:enter-end="opacity-100 translate-y-0" class="prose max-w-none">
+                        <div class="flex items-center gap-4 mb-6">
+                            <div
+                                class="w-12 h-12 rounded-full neu-convex flex items-center justify-center text-green-600 text-xl">
+                                <i class="fa-solid fa-user-graduate"></i>
+                            </div>
+                            <div>
+                                <h2 class="!mt-0 !mb-0 text-2xl">Manual de Aprendiz</h2>
+                                <span class="text-sm text-gray-400">Versión: 2026-01-30</span>
+                            </div>
+                        </div>
+
+                        <h2>1. Objetivo</h2>
+                        <p>Guía para el rol <strong>Aprendiz</strong>: acceder a rutas, realizar simulaciones y revisar
+                            resultados.</p>
+
+                        <h2>2. Acceso y navegación</h2>
+                        <ul>
+                            <li>Inicia sesión.</li>
+                            <li>Menú superior: <strong>Escenarios</strong>, <strong>Mis Rutas</strong>, <strong>Mi
+                                    Perfil</strong>, <strong>Notificaciones</strong>.</li>
+                        </ul>
+
+                        <h2>3. Mis Rutas</h2>
+                        <p>Ruta: <code>/routes</code></p>
+                        <ul>
+                            <li>Lista de rutas asignadas a tu ficha.</li>
+                            <li>Al ingresar a una ruta verás los escenarios pendientes.</li>
+                            <li>Los escenarios completados se ocultan hasta completar toda la ruta.</li>
+                        </ul>
+
+                        <h2>4. Escenarios</h2>
+                        <p>Ruta: <code>/scenarios</code></p>
+                        <ul>
+                            <li>Ver escenarios disponibles.</li>
+                            <li>Filtrar por área y nivel.</li>
+                        </ul>
+
+                        <h3>4.1 Simulación</h3>
+                        <ul>
+                            <li>Selecciona una opción por paso.</li>
+                            <li>Se registra la decisión y el puntaje por competencia.</li>
+                            <li>Al finalizar, se muestra un resumen.</li>
+                            <li>Los puntajes pueden ser negativos para indicar oportunidad de mejora.</li>
+                        </ul>
+
+                        <h2>5. Mi Perfil</h2>
+                        <p>Ruta: <code>/profile</code></p>
+                        <ul>
+                            <li>Estadísticas de sesiones y puntajes.</li>
+                            <li>Historial de escenarios completados.</li>
+                        </ul>
+
+                        <h2>6. Notificaciones</h2>
+                        <p>Ruta: <code>/notifications</code></p>
+                        <ul>
+                            <li>Consulta logros y avisos del sistema.</li>
+                        </ul>
+                    </div>
+
+                    <!-- INSTRUCTOR -->
+                    <div x-show="currentTab === 'instructor'" x-transition:enter="transition ease-out duration-300"
+                        x-transition:enter-start="opacity-0 translate-y-4"
+                        x-transition:enter-end="opacity-100 translate-y-0" class="prose max-w-none"
+                        style="display: none;">
+                        <div class="flex items-center gap-4 mb-6">
+                            <div
+                                class="w-12 h-12 rounded-full neu-convex flex items-center justify-center text-blue-500 text-xl">
+                                <i class="fa-solid fa-chalkboard-user"></i>
+                            </div>
+                            <div>
+                                <h2 class="!mt-0 !mb-0 text-2xl">Manual de Instructor</h2>
+                                <span class="text-sm text-gray-400">Versión: 2026-01-30</span>
+                            </div>
+                        </div>
+
+                        <h2>1. Objetivo</h2>
+                        <p>Describe las tareas del rol <strong>Instructor</strong>: crear programas, analizar PDF con
+                            IA, generar escenarios, gestionar rutas y consultar reportes.</p>
+
+                        <h2>2. Acceso</h2>
+                        <p>Inicia sesión con rol <strong>instructor</strong> y entra al dashboard en
+                            <code>/instructor</code>.</p>
+
+                        <h2>3. Programas (IA)</h2>
+                        <p>Rutas:</p>
+                        <ul>
+                            <li><code>/instructor/programs</code> (listado)</li>
+                            <li><code>/instructor/programs/create</code> (crear)</li>
+                        </ul>
+
+                        <h3>3.1 Crear programa desde PDF</h3>
+                        <ol>
+                            <li>Subir PDF oficial del programa.</li>
+                            <li>Presionar <strong>Analizar PDF con IA</strong> (Puter.js).</li>
+                            <li>El sistema llena automáticamente:
+                                <ul>
+                                    <li>Título del programa</li>
+                                    <li>Código</li>
+                                    <li>Competencias</li>
+                                    <li>Perfil de egreso</li>
+                                </ul>
+                            </li>
+                            <li>Guardar programa.</li>
+                        </ol>
+                        <p><em>Notas: Si no hay sesión en Puter, se solicitará login. Existe un botón opcional
+                                <strong>Iniciar sesión con Puter</strong>.</em></p>
+
+                        <h3>3.2 Ver análisis del programa</h3>
+                        <p>En el detalle del programa se muestran:</p>
+                        <ul>
+                            <li>Sector sugerido.</li>
+                            <li>Habilidades blandas recomendadas.</li>
+                        </ul>
+
+                        <h3>3.3 Generar escenarios con IA</h3>
+                        <p>En <strong>Acciones IA</strong>:</p>
+                        <ul>
+                            <li>Selecciona la <strong>competencia foco</strong> (lista de habilidades blandas).</li>
+                            <li>Presiona <strong>Generar escenario IA</strong>.</li>
+                            <li>El escenario se guarda automáticamente y queda disponible en la lista.</li>
+                        </ul>
+
+                        <h2>4. Rutas de aprendizaje</h2>
+                        <p>Rutas:</p>
+                        <ul>
+                            <li><code>/instructor/routes</code> (listado)</li>
+                            <li><code>/instructor/routes/create</code> (crear)</li>
+                        </ul>
+                        <p>Funciones:</p>
+                        <ul>
+                            <li>Crear rutas y seleccionar escenarios.</li>
+                            <li>Asignar grupos/fichas.</li>
+                            <li>Definir fechas de inicio y fin.</li>
+                        </ul>
+
+                        <h2>5. Reportes</h2>
+                        <p>Rutas:</p>
+                        <ul>
+                            <li><code>/instructor/reports/individual/{id}</code></li>
+                            <li><code>/instructor/reports/group</code></li>
+                        </ul>
+                        <p>Usa estos reportes para seguimiento individual o grupal.</p>
+
+                        <h2>6. Recomendaciones</h2>
+                        <ul>
+                            <li>Mantener escenarios alineados al perfil y competencias del programa.</li>
+                            <li>Verificar que el análisis IA está completo antes de generar escenarios.</li>
+                        </ul>
+                    </div>
+
+                    <!-- ADMINISTRADOR -->
+                    <div x-show="currentTab === 'admin'" x-transition:enter="transition ease-out duration-300"
+                        x-transition:enter-start="opacity-0 translate-y-4"
+                        x-transition:enter-end="opacity-100 translate-y-0" class="prose max-w-none"
+                        style="display: none;">
+                        <div class="flex items-center gap-4 mb-6">
+                            <div
+                                class="w-12 h-12 rounded-full neu-convex flex items-center justify-center text-red-500 text-xl">
+                                <i class="fa-solid fa-user-gear"></i>
+                            </div>
+                            <div>
+                                <h2 class="!mt-0 !mb-0 text-2xl">Manual de Administrador</h2>
+                                <span class="text-sm text-gray-400">Versión: 2026-01-30</span>
+                            </div>
+                        </div>
+
+                        <h2>1. Objetivo</h2>
+                        <p>Este manual describe las tareas y pantallas disponibles para el rol
+                            <strong>Administrador</strong> en RolPlay EDU: gestión de usuarios, escenarios,
+                            configuración del sistema, logs y acciones administrativas.</p>
+
+                        <h2>2. Acceso al panel</h2>
+                        <ol>
+                            <li>Inicia sesión con un usuario con rol <strong>admin</strong>.</li>
+                            <li>Ingresa a <strong>Dashboard</strong> (menú superior) o directamente a
+                                <code>/admin</code>.</li>
+                        </ol>
+
+                        <h2>3. Panel de Administración</h2>
+                        <p>En el dashboard se muestran indicadores generales:</p>
+                        <ul>
+                            <li>Total de usuarios y distribución por rol.</li>
+                            <li>Total de escenarios.</li>
+                            <li>Sesiones: activas, completadas, dinámicas y promedio de puntaje.</li>
+                        </ul>
+
+                        <h2>4. Gestión de Usuarios</h2>
+                        <p>Ruta: <code>/admin/users</code></p>
+                        <p>Acciones:</p>
+                        <ul>
+                            <li><strong>Crear usuario</strong>: nombre, correo, rol (aprendiz/instructor/admin) y ficha
+                                (opcional para aprendiz).</li>
+                            <li><strong>Editar usuario</strong>: actualizar datos y rol.</li>
+                            <li><strong>Eliminar usuario</strong>: desactiva el usuario (no elimina tu propio admin).
+                            </li>
+                        </ul>
+                        <p>Buenas prácticas:</p>
+                        <ul>
+                            <li>Verifica que el correo sea único.</li>
+                            <li>Mantener fichas consistentes para asignación de rutas.</li>
+                        </ul>
+
+                        <h2>5. Gestión de Escenarios</h2>
+                        <p>Ruta: <code>/admin/scenarios</code></p>
+                        <p>Acciones:</p>
+                        <ul>
+                            <li>Ver listado de escenarios con estado.</li>
+                            <li><strong>Activar/Desactivar</strong> escenarios según disponibilidad.</li>
+                        </ul>
+
+                        <h2>6. Configuración del Sistema</h2>
+                        <p>Ruta: <code>/admin/settings</code></p>
+
+                        <h3>6.1 Configuración general</h3>
+                        <ul>
+                            <li>Nombre de la aplicación.</li>
+                            <li>Modo mantenimiento.</li>
+                        </ul>
+
+                        <h3>6.2 Integraciones</h3>
+                        <ul>
+                            <li>Estado de base de datos.</li>
+                            <li>Estado de TCPDF (reportes).</li>
+                            <li><strong>Integración con Puter</strong>:
+                                <ul>
+                                    <li>Activar/Desactivar la integración.</li>
+                                    <li>Usuario/correo sugerido (login hint).</li>
+                                    <li>Modo de acceso (login/consent/selección de cuenta).</li>
+                                    <li>Auto-login al cargar.</li>
+                                    <li>Contraseña (no visible; si se deja vacío se conserva la anterior).</li>
+                                </ul>
+                            </li>
+                        </ul>
+                        <p><em>Nota: Puter requiere autenticación mediante su ventana oficial; el sistema usa el usuario
+                                como pista.</em></p>
+
+                        <h3>6.3 Seguridad</h3>
+                        <ul>
+                            <li>Hashing de contraseñas (PASSWORD_BCRYPT).</li>
+                            <li>Sesiones PHP activas.</li>
+                            <li>Protección SQL Injection vía PDO.</li>
+                        </ul>
+
+                        <h3>6.4 Gamificación</h3>
+                        <ul>
+                            <li>Habilitar/deshabilitar logros.</li>
+                            <li>Habilitar/deshabilitar ranking.</li>
+                            <li>Habilitar/deshabilitar notificaciones.</li>
+                        </ul>
+
+                        <h2>7. Acciones del Sistema</h2>
+                        <p>En <code>/admin/settings</code>:</p>
+                        <ul>
+                            <li>Limpiar caché.</li>
+                            <li>Backup de base de datos.</li>
+                            <li>Exportar usuarios CSV.</li>
+                            <li>Ver logs.</li>
+                        </ul>
+
+                        <h2>8. Logs del sistema</h2>
+                        <p>Ruta: <code>/admin/logs</code></p>
+                        <ul>
+                            <li>Permite revisar los últimos eventos registrados.</li>
+                        </ul>
+
+                        <h2>9. Recomendaciones operativas</h2>
+                        <ul>
+                            <li>Realiza backups periódicos.</li>
+                            <li>Verifica que Puter esté habilitado antes de habilitar análisis IA.</li>
+                            <li>Desactiva escenarios obsoletos para evitar que se asignen.</li>
+                        </ul>
+                    </div>
+
+                    <!-- TECNICO -->
+                    <div x-show="currentTab === 'tecnico'" x-transition:enter="transition ease-out duration-300"
+                        x-transition:enter-start="opacity-0 translate-y-4"
+                        x-transition:enter-end="opacity-100 translate-y-0" class="prose max-w-none"
+                        style="display: none;">
+                        <div class="flex items-center gap-4 mb-6">
+                            <div
+                                class="w-12 h-12 rounded-full neu-convex flex items-center justify-center text-gray-700 text-xl">
+                                <i class="fa-solid fa-code"></i>
+                            </div>
+                            <div>
+                                <h2 class="!mt-0 !mb-0 text-2xl">Manual Técnico General</h2>
+                                <span class="text-sm text-gray-400">Versión: 2026-01-30</span>
+                            </div>
+                        </div>
+
+                        <h2>1. Arquitectura general</h2>
+                        <ul>
+                            <li>Backend: PHP (estructura MVC propia).</li>
+                            <li>Frontend: HTML + Tailwind CSS + componentes neumorfismo.</li>
+                            <li>BD: MySQL.</li>
+                            <li>IA: Puter.js con modelo <code>gemini-2.5-flash</code>.</li>
+                            <li>PDF: PDF.js para extracción de texto.</li>
+                        </ul>
+
+                        <h2>2. Estructura de carpetas (resumen)</h2>
+                        <ul>
+                            <li><code>app/controllers</code>: lógica de controladores.</li>
+                            <li><code>app/models</code>: acceso a datos.</li>
+                            <li><code>app/views</code>: vistas por módulo.</li>
+                            <li><code>public/assets</code>: CSS/JS estáticos.</li>
+                            <li><code>database/migrations</code>: scripts SQL.</li>
+                            <li><code>storage</code>: logs, backups y caché.</li>
+                        </ul>
+
+                        <h2>3. Flujo IA con Puter.js</h2>
+                        <ul>
+                            <li>Se autentica mediante popup oficial (signIn).</li>
+                            <li>Análisis de PDF en frontend con PDF.js.</li>
+                            <li>Respuestas JSON validadas y normalizadas.</li>
+                        </ul>
+
+                        <h2>4. Rutas principales del sistema</h2>
+                        <ul>
+                            <li>Auth: <code>/login</code>, <code>/register</code>, <code>/logout</code>.</li>
+                            <li>Aprendiz: <code>/scenarios</code>, <code>/routes</code>, <code>/profile</code>.</li>
+                            <li>Instructor: <code>/instructor/programs</code>, <code>/instructor/routes</code>.</li>
+                            <li>Admin: <code>/admin</code>, <code>/admin/settings</code>.</li>
+                        </ul>
+
+                        <h2>5. Base de datos (resumen conceptual)</h2>
+                        <ul>
+                            <li><code>users</code>: usuarios, roles y ficha.</li>
+                            <li><code>programs</code>: programas, análisis IA y PDF.</li>
+                            <li><code>scenarios</code>: escenarios y pasos.</li>
+                            <li><code>sessions</code>: sesiones de juego y puntajes.</li>
+                            <li><code>routes</code>: rutas de aprendizaje.</li>
+                            <li><code>system_settings</code>: configuraciones del sistema.</li>
+                        </ul>
+
+                        <h2>6. Configuración del sistema</h2>
+                        <ul>
+                            <li>Panel admin en <code>/admin/settings</code>.</li>
+                            <li>Integración Puter configurable (habilitar, usuario, auto-login, modo).</li>
+                        </ul>
+
+                        <h2>7. Seguridad</h2>
+                        <ul>
+                            <li>Hash de contraseñas: <code>password_hash</code>.</li>
+                            <li>Consultas parametrizadas PDO.</li>
+                            <li>Control de acceso por rol en controladores.</li>
+                        </ul>
+
+                        <h2>8. Operación y mantenimiento</h2>
+                        <ul>
+                            <li>Backup DB desde Admin > Settings.</li>
+                            <li>Logs accesibles en <code>/admin/logs</code>.</li>
+                            <li>Limpieza de caché disponible.</li>
+                        </ul>
+
+                        <h2>9. Consideraciones de despliegue</h2>
+                        <ul>
+                            <li>Requiere PHP 8+ y MySQL 8+ (XAMPP local en desarrollo).</li>
+                            <li>Variables en <code>.env</code>.</li>
+                            <li>Permisos de escritura en <code>storage/</code>.</li>
+                        </ul>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-gray-200 py-10 rounded-t-[3rem] mt-20 relative shadow-inner text-center">
+        <p class="text-gray-500 text-sm">&copy; 2026 RolPlay EDU. Todos los derechos reservados.</p>
+    </footer>
+
+</body>
+
+</html>
