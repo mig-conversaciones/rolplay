@@ -26,6 +26,7 @@ const ICONS = {
   back: 'arrow-left', next: 'arrow-right', play: 'play', retry: 'rotate-ccw', search: 'search', sparkles: 'sparkles',
   shield: 'shield-check', offline: 'wifi-off', file: 'file-text', key: 'key-round', database: 'database', error: 'circle-x',
   globe: 'globe', print: 'printer', lock: 'lock', brain: 'brain', robot: 'bot', wifi: 'wifi', home: 'house', mail: 'mail', login: 'log-in',
+  music: 'music', volume: 'volume-2', pause: 'pause',
 };
 
 const sprite = Object.entries(ICONS).map(([name, source]) => {
@@ -35,9 +36,11 @@ const sprite = Object.entries(ICONS).map(([name, source]) => {
 }).join('\n');
 writeFileSync(at('resources/images/icons.svg'), `<svg xmlns="http://www.w3.org/2000/svg">\n<!-- Lucide, licencia ISC: https://lucide.dev/license -->\n${sprite}\n</svg>\n`);
 
+for (const out of ['public', 'landing']) copy('node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff2', `${out}/assets/fonts/pixel.woff2`);
 const targets = [
   { css: 'resources/css/app.css', out: 'public/assets' },
   { css: 'resources/css/landing.css', out: 'landing/assets' },
+  { css: 'resources/css/game.css', out: 'public/assets' },
 ];
 for (const { css, out } of targets) {
   copy('node_modules/@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2', `${out}/fonts/outfit.woff2`);
@@ -72,7 +75,7 @@ for (const file of readdirSync(at('resources/landing')).filter((name) => name.en
     path: file === 'index.html' ? '' : file,
     version: hash('landing/assets/css/landing.css'),
     manualCurrent: file === 'manual_app.html' ? ' aria-current="page"' : '',
-    scripts: meta.scripts ? `<script defer src="assets/js/${meta.scripts}?v=${hash(`landing/assets/js/${meta.scripts}`)}"></script>` : '',
+    scripts: (meta.scripts ?? '').split(', ').filter(Boolean).map((name) => `<script defer src="assets/js/${name}?v=${hash(`landing/assets/js/${name}`)}"></script>`).join('\n'),
   };
   let html = layout;
   for (let pass = 0; pass < 2; pass++) html = html.replace(/\{\{(\w+)\}\}/g, (_, key) => values[key]);

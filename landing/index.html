@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RolPlay EDU | Practica decisiones de trabajo</title>
-<meta name="description" content="Simulador de situaciones laborales del SENA para practicar comunicación, liderazgo, trabajo en equipo y toma de decisiones. En línea o sin conexión.">
+<meta name="description" content="Simulador del SENA para practicar comunicación, liderazgo, trabajo en equipo y toma de decisiones. Ahora con modo Expedición: mapa, personaje y habilidades.">
 <link rel="canonical" href="https://roleplayedu.com/">
 <meta name="theme-color" content="#e0e5ec">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="es_CO">
 <meta property="og:site_name" content="RolPlay EDU">
 <meta property="og:title" content="RolPlay EDU | Practica decisiones de trabajo">
-<meta property="og:description" content="Simulador de situaciones laborales del SENA para practicar comunicación, liderazgo, trabajo en equipo y toma de decisiones. En línea o sin conexión.">
+<meta property="og:description" content="Simulador del SENA para practicar comunicación, liderazgo, trabajo en equipo y toma de decisiones. Ahora con modo Expedición: mapa, personaje y habilidades.">
 <meta property="og:url" content="https://roleplayedu.com/">
 <meta property="og:image" content="https://roleplayedu.com/assets/images/compartir.png">
 <meta property="og:image:width" content="1200">
@@ -20,7 +20,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/images/favicon.png" type="image/png">
 <link rel="preload" href="assets/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/css/landing.css?v=e60e969a">
+<link rel="stylesheet" href="assets/css/landing.css?v=d6e1125b">
 </head>
 <body>
 <a class="skip" href="#contenido">Saltar al contenido</a>
@@ -37,21 +37,71 @@
   </div>
 </header>
 <main id="contenido" tabindex="-1">
-<section class="mx-auto grid max-w-7xl items-center gap-12 px-6 py-12 lg:grid-cols-2 lg:py-24">
-  <div class="grid gap-8">
-    <p class="pill">Versión 2026 disponible</p>
-    <h1 class="hero-title">Practica la realidad <span>sin arriesgar tu futuro.</span></h1>
-    <p class="max-w-lg text-lg leading-relaxed text-muted">Las empresas no despiden por falta de conocimientos técnicos, sino por falta de <strong>habilidades blandas</strong>. Entrena tu liderazgo y comunicación con simulaciones antes de tu primera entrevista.</p>
-    <div class="flex flex-wrap gap-5">
-      <a class="btn btn-large" href="online/"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#play"></use></svg>Probar el simulador</a>
-      <a class="btn btn-large btn-secondary" href="offline/">Practicar sin cuenta</a>
-    </div>
+<section class="hero" aria-roledescription="carrusel" aria-label="Lo nuevo en RolPlay EDU" data-hero>
+  <div class="hero-controls"><div hidden>
+    <button class="hero-btn" type="button" data-hero-prev aria-label="Diapositiva anterior"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#back"></use></svg></button>
+    <div class="hero-dots" role="group" aria-label="Elegir diapositiva"></div>
+    <button class="hero-btn" type="button" data-hero-next aria-label="Diapositiva siguiente"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#next"></use></svg></button>
+    <button class="hero-btn" type="button" data-hero-play aria-label="Pausar el paso automático"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#pause"></use></svg></button>
+  </div></div>
+  <div class="hero-track" tabindex="0" role="group" aria-label="Diapositivas">
+      <div class="hero-slide" role="group" aria-roledescription="diapositiva" aria-label="1 de 4: Practica la realidad" data-name="Practica la realidad">
+      <div class="grid gap-8">
+        <p class="pill">Versión 3.0 disponible</p>
+        <h1 class="hero-title">Practica la realidad <span>sin arriesgar tu futuro.</span></h1>
+        <p class="max-w-lg text-lg leading-relaxed text-muted">Las empresas no despiden por falta de conocimientos técnicos, sino por falta de <strong>habilidades blandas</strong>. Entrena tu liderazgo y comunicación con simulaciones antes de tu primera entrevista.</p>
+        <div class="flex flex-wrap gap-5">
+          <a class="btn btn-large" href="online/"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#play"></use></svg>Probar el simulador</a>
+          <a class="btn btn-large btn-secondary" href="offline/">Practicar sin cuenta</a>
+        </div>
+      </div>
+      <div class="scene" aria-hidden="true">
+        <div class="scene-card"><i></i><i class="w-3/4"></i><i class="w-1/2"></i><p>«El cliente está furioso. ¿Qué haces?»</p><div><b class="text-brand">Calmarlo</b><b class="text-danger">Ignorarlo</b></div></div>
+        <span class="scene-tile is-purple"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#brain"></use></svg></span>
+        <span class="scene-tile is-green"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#trophy"></use></svg></span>
+      </div>
+      </div>
+      <div class="hero-slide is-game" role="group" aria-roledescription="diapositiva" aria-label="2 de 4: Modo Expedición" data-name="Modo Expedición">
+        <div class="grid content-center gap-6">
+          <p class="game-kicker">Nuevo · Modo Expedición</p>
+          <h2 class="game-title">Tu ruta ahora es una aventura</h2>
+          <p class="max-w-lg text-lg leading-relaxed">Cinco paradas, un mapa distinto en cada intento y un caso final que pone a prueba lo que sabes. Tú eliges el camino.</p>
+          <div><a class="game-btn" href="online/"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#play"></use></svg>Entrar a jugar</a></div>
+          <p class="game-note">Con tu cuenta. Tu instructor activa la expedición en tu ruta.</p>
+        </div>
+      <div class="shot">
+        <img class="shot-main" src="assets/images/juego-mapa.webp" srcset="assets/images/juego-mapa-640.webp 640w, assets/images/juego-mapa.webp 1120w" sizes="(width < 64rem) 88vw, 34rem" width="1120" height="956" loading="lazy" fetchpriority="low" decoding="async" alt="Mapa del juego en pixel art: un personaje en la parada 2 de 5, con dos caminos para elegir, un caso de cultivo y una pausa de reflexión.">
+        <img class="shot-pop" src="assets/images/juego-final.webp" width="600" height="296" loading="lazy" fetchpriority="low" decoding="async" alt="Pantalla final: el personaje celebra junto a una bandera y dice «¡Completaste la expedición!».">
+      </div>
+      </div>
+      <div class="hero-slide is-game" role="group" aria-roledescription="diapositiva" aria-label="3 de 4: Decisiones con consecuencias" data-name="Decisiones con consecuencias">
+        <div class="grid content-center gap-6">
+          <p class="game-kicker">Decide · Descubre · Aprende</p>
+          <h2 class="game-title">Cada decisión cambia tu confianza</h2>
+          <p class="max-w-lg text-lg leading-relaxed">Vive situaciones de salud, agro, tecnología, comercio, industria y oficina. Al instante ves qué pasó, por qué y cómo cambia tu barra de confianza.</p>
+          <div><a class="game-btn" href="online/"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#play"></use></svg>Entrar a jugar</a></div>
+          <p class="game-note">Con tu cuenta. Tu instructor activa la expedición en tu ruta.</p>
+        </div>
+      <div class="shot">
+        <img class="shot-main" src="assets/images/juego-caso.webp" srcset="assets/images/juego-caso-640.webp 640w, assets/images/juego-caso.webp 1120w" sizes="(width < 64rem) 88vw, 34rem" width="1120" height="956" loading="lazy" fetchpriority="low" decoding="async" alt="Un caso del juego: el personaje conversa con una persona en un cultivo. La pregunta es qué hacer ante unas manchas en las hojas.">
+        <img class="shot-pop" src="assets/images/juego-decision.webp" width="600" height="327" loading="lazy" fetchpriority="low" decoding="async" alt="Tarjeta de resultado: «Decisión: acertada», con la barra de confianza en 100.">
+      </div>
+      </div>
+      <div class="hero-slide is-game" role="group" aria-roledescription="diapositiva" aria-label="4 de 4: Árbol de habilidades" data-name="Árbol de habilidades">
+        <div class="grid content-center gap-6">
+          <p class="game-kicker">12 habilidades · 4 competencias</p>
+          <h2 class="game-title">Si caes, vuelves con más fuerza</h2>
+          <p class="max-w-lg text-lg leading-relaxed">Aunque la expedición termine, conservas la experiencia. Úsala para desbloquear ayudas en comunicación, liderazgo, trabajo en equipo y toma de decisiones, y crea tu propio personaje.</p>
+          <div><a class="game-btn" href="online/"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#play"></use></svg>Entrar a jugar</a></div>
+          <p class="game-note">Con tu cuenta. Tu instructor activa la expedición en tu ruta.</p>
+        </div>
+      <div class="shot">
+        <img class="shot-main" src="assets/images/juego-arbol.webp" srcset="assets/images/juego-arbol-640.webp 640w, assets/images/juego-arbol.webp 1120w" sizes="(width < 64rem) 88vw, 34rem" width="1120" height="956" loading="lazy" fetchpriority="low" decoding="async" alt="Árbol de habilidades con cuatro ramas de tres niveles: comunicación, liderazgo, trabajo en equipo y toma de decisiones.">
+        <img class="shot-pop" src="assets/images/juego-personaje.webp" width="600" height="284" loading="lazy" fetchpriority="low" decoding="async" alt="El personaje del aprendiz frente a unas montañas al amanecer.">
+      </div>
+      </div>
   </div>
-  <div class="scene" aria-hidden="true">
-    <div class="scene-card"><i></i><i class="w-3/4"></i><i class="w-1/2"></i><p>«El cliente está furioso. ¿Qué haces?»</p><div><b class="text-brand">Calmarlo</b><b class="text-danger">Ignorarlo</b></div></div>
-    <span class="scene-tile is-purple"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#brain"></use></svg></span>
-    <span class="scene-tile is-green"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#trophy"></use></svg></span>
-  </div>
+  <p class="sr-only" role="status" data-hero-status></p>
 </section>
 
 <section class="mx-auto max-w-7xl px-6 py-16 lg:py-24" id="beneficios">
@@ -111,7 +161,7 @@
       <span class="tile is-orange"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#download"></use></svg></span>
       <h3>Descargar versión offline</h3>
       <p>El mismo simulador en un archivo, para copiarlo a los equipos de un ambiente sin internet.</p>
-      <p class="text-muted">Descomprime el ZIP y abre <strong>index.html</strong>. Pesa 245 KB.</p>
+      <p class="text-muted">Descomprime el ZIP y abre <strong>index.html</strong>. Pesa 246 KB.</p>
       <a class="btn btn-secondary" href="assets/offline.zip" download="rolplay-edu-offline.zip">Descargar ZIP</a>
     </article>
   </div>
@@ -142,6 +192,7 @@
     </nav>
   </div>
 </footer>
+<script defer src="assets/js/hero.js?v=b03402a2"></script>
 <script defer src="assets/js/demo.js?v=9ea175fc"></script>
 </body>
 </html>

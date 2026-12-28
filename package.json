@@ -1,5 +1,6 @@
 {
   "name": "rolplay-edu",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "description": "Compila los estilos y recursos de la plataforma, la landing y la versión offline.",
@@ -12,6 +13,7 @@
   },
   "devDependencies": {
     "@fontsource-variable/outfit": "^6.0.0",
+    "@fontsource/jersey-10": "^6.0.0",
     "@tailwindcss/cli": "^4.3.5",
     "jspdf": "^4.2.1",
     "lucide-static": "^1.96.0",
