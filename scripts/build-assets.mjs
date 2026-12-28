@@ -79,6 +79,8 @@ for (const file of readdirSync(at('resources/landing')).filter((name) => name.en
   };
   let html = layout;
   for (let pass = 0; pass < 2; pass++) html = html.replace(/\{\{(\w+)\}\}/g, (_, key) => values[key]);
+  // El navegador guarda los iconos varios días: la versión evita que falten los nuevos.
+  html = html.replaceAll('assets/icons.svg#', `assets/icons.svg?v=${hash('landing/assets/icons.svg')}#`);
   if (html.includes('undefined')) throw new Error(`Falta un dato en resources/landing/${file}`);
   writeFileSync(at('landing', file), html);
 }

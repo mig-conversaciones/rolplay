@@ -36,7 +36,8 @@
   const setAutomatic = (on) => {
     automatic = on;
     play.setAttribute('aria-label', on ? 'Pausar el paso automático' : 'Activar el paso automático');
-    play.querySelector('use').setAttribute('href', `assets/icons.svg#${on ? 'pause' : 'play'}`);
+    const use = play.querySelector('use');
+    use.setAttribute('href', use.getAttribute('href').replace(/#.*/, on ? '#pause' : '#play'));
     schedule();
   };
   const choose = (index) => {
