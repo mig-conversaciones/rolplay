@@ -1,0 +1,6 @@
+# El simulador se actualiza solo: el navegador pregunta siempre si hay una versión nueva.
+<IfModule mod_headers.c>
+    <FilesMatch "\.(html|js|css)$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+</IfModule>

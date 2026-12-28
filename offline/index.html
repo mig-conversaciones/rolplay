@@ -1,313 +1,54 @@
 <!DOCTYPE html>
-<html lang="es">
-
+<html lang="es-CO">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Simulador Offline | RolPlay EDU</title>
-
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;700&display=swap" rel="stylesheet">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.13.3/dist/cdn.min.js"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-
-    <link rel="stylesheet" href="assets/css/styles.css">
-    <link rel="icon" href="assets/img/logo.png" type="image/x-icon">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador offline | RolPlay EDU</title>
+<meta name="description" content="Practica decisiones de trabajo en Salud, Comercio y Servicios, Industria y Agroambiental. Funciona sin cuenta y sin conexión.">
+<meta name="theme-color" content="#f5f8f9">
+<link rel="icon" href="assets/images/favicon.png" type="image/png">
+<link rel="stylesheet" href="assets/css/offline.css">
 </head>
-
-<body class="bg-[#e0e5ec] text-gray-700 font-['Outfit'] min-h-screen flex flex-col" x-data="simulator">
-
-    <!-- Navbar -->
-    <nav class="fixed w-full z-50 px-6 py-4 neu-nav">
-        <div class="max-w-7xl mx-auto flex justify-between items-center">
-            <div class="flex items-center space-x-3">
-                <img src="assets/img/logo.png" alt="RolPlay EDU Logo" class="h-10 w-auto">
-                <span class="text-xl font-bold tracking-tight text-gray-700">RolPlay <span
-                        class="text-green-600">EDU</span> <span
-                        class="text-xs bg-gray-200 px-2 py-1 rounded ml-2">OFFLINE</span></span>
-            </div>
-            <div class="flex items-center gap-4">
-                <a href="../index.html"
-                    class="neu-icon-btn w-10 h-10 text-gray-500 hover:text-green-600 flex items-center justify-center rounded-full neu-convex"
-                    title="Volver al Inicio">
-                    <i class="fa-solid fa-house"></i>
-                </a>
-                <div class="text-sm font-bold text-gray-500" x-show="playerName" x-text="'Aprendiz: ' + playerName">
-                </div>
-            </div>
-        </div>
-    </nav>
-
-    <!-- Main Content Area -->
-    <main class="flex-grow pt-24 px-6 pb-12 flex flex-col items-center justify-center min-h-screen">
-
-        <!-- View: Welcome -->
-        <div x-show="view === 'welcome'" class="w-full max-w-md neu-flat p-10 rounded-3xl text-center" x-transition>
-            <div
-                class="w-20 h-20 mx-auto neu-convex rounded-full flex items-center justify-center text-3xl text-green-600 mb-6">
-                <i class="fa-solid fa-user-astronaut"></i>
-            </div>
-            <h1 class="text-2xl font-bold mb-2">Bienvenido al Simulador</h1>
-            <p class="text-gray-500 mb-8 text-sm">Ingresa tu nombre para personalizar tu reporte final.</p>
-
-            <input type="text" x-model="playerName" placeholder="Tu Nombre Completo"
-                class="neu-input mb-6 text-center text-lg font-bold" @keyup.enter="startSession()">
-
-            <button @click="startSession()" class="neu-btn-primary w-full py-4 rounded-xl shadow-lg">
-                COMENZAR ENTRENAMIENTO
-            </button>
-        </div>
-
-        <!-- View: Sector Select -->
-        <div x-show="view === 'sector-select'" class="w-full max-w-4xl" x-transition>
-            <h2 class="text-3xl font-bold text-center mb-10 text-neu-emboss">Elige tu Sector Productivo</h2>
-
-            <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <!-- Salud -->
-                <button @click="selectSector('Salud')"
-                    class="neu-flat p-6 rounded-2xl hover:scale-105 transition flex flex-col items-center justify-center gap-4 group h-48">
-                    <div
-                        class="w-16 h-16 neu-convex rounded-full flex items-center justify-center text-2xl text-red-500 group-hover:text-red-600">
-                        <i class="fa-solid fa-heart-pulse"></i>
-                    </div>
-                    <span class="font-bold text-lg text-center">Salud</span>
-                </button>
-
-                <!-- Comercio y Servicios -->
-                <button @click="selectSector('Comercio y Servicios')"
-                    class="neu-flat p-6 rounded-2xl hover:scale-105 transition flex flex-col items-center justify-center gap-4 group h-48">
-                    <div
-                        class="w-16 h-16 neu-convex rounded-full flex items-center justify-center text-2xl text-orange-500 group-hover:text-orange-600">
-                        <i class="fa-solid fa-shop"></i>
-                    </div>
-                    <span class="font-bold text-lg text-center leading-tight">Comercio y Servicios</span>
-                </button>
-
-                <!-- Industria -->
-                <button @click="selectSector('Industria')"
-                    class="neu-flat p-6 rounded-2xl hover:scale-105 transition flex flex-col items-center justify-center gap-4 group h-48">
-                    <div
-                        class="w-16 h-16 neu-convex rounded-full flex items-center justify-center text-2xl text-blue-500 group-hover:text-blue-600">
-                        <i class="fa-solid fa-industry"></i>
-                    </div>
-                    <span class="font-bold text-lg text-center">Industria</span>
-                </button>
-
-                <!-- Agroambiental -->
-                <button @click="selectSector('Agroambiental')"
-                    class="neu-flat p-6 rounded-2xl hover:scale-105 transition flex flex-col items-center justify-center gap-4 group h-48">
-                    <div
-                        class="w-16 h-16 neu-convex rounded-full flex items-center justify-center text-2xl text-green-500 group-hover:text-green-600">
-                        <i class="fa-solid fa-leaf"></i>
-                    </div>
-                    <span class="font-bold text-lg text-center">Agroambiental</span>
-                </button>
-            </div>
-            <p class="text-center mt-8 text-gray-400 text-sm">Se cargarán casos de tu sector más casos transversales.
-            </p>
-        </div>
-
-        <!-- View: Cases List -->
-        <div x-show="view === 'cases-list'" class="w-full max-w-5xl" x-transition>
-
-            <!-- Gamification Header -->
-            <div class="neu-flat p-6 mb-8 rounded-2xl flex flex-col md:flex-row justify-between items-center gap-4">
-                <div class="w-full md:w-2/3">
-                    <div class="flex justify-between mb-2">
-                        <span class="font-bold text-gray-500 text-sm">PROGRESO DE ENTRENAMIENTO</span>
-                        <span class="font-bold text-green-600 text-sm" x-text="getProgress() + '%'"></span>
-                    </div>
-                    <div class="w-full bg-gray-200 rounded-full h-3 overflow-hidden neu-concave">
-                        <div class="bg-green-500 h-3 rounded-full transition-all duration-1000 ease-out shadow-[0_0_10px_rgba(34,197,94,0.5)]"
-                            :style="`width: ${getProgress()}%`"></div>
-                    </div>
-                </div>
-                <div class="flex items-center gap-3">
-                    <div
-                        class="w-10 h-10 rounded-full bg-yellow-100 flex items-center justify-center text-yellow-600 neu-convex">
-                        <i class="fa-solid fa-star"></i>
-                    </div>
-                    <div>
-                        <div class="text-xs text-gray-400 font-bold">PUNTOS XP</div>
-                        <div class="text-xl font-bold text-gray-700" x-text="getTotalScore()"></div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
-                <h2 class="text-2xl font-bold flex items-center gap-3">
-                    <span class="w-3 h-8 bg-green-500 rounded-full"></span>
-                    Tus Misiones de Hoy
-                </h2>
-                <button @click="abandonSession()"
-                    class="text-red-400 hover:text-red-600 text-sm font-bold flex items-center gap-2 px-4 py-2 rounded-lg neu-flat hover:bg-gray-200 transition">
-                    <i class="fa-solid fa-power-off"></i> ABANDONAR MISIÓN
-                </button>
-            </div>
-
-            <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-                <template x-for="caseItem in availableCases" :key="caseItem.id">
-                    <div class="neu-flat p-6 rounded-2xl relative overflow-hidden group">
-                        <!-- Badge Area -->
-                        <span
-                            class="absolute top-4 right-4 text-xs font-bold px-2 py-1 rounded bg-gray-200 text-gray-500"
-                            x-text="caseItem.area"></span>
-
-                        <h3 class="font-bold text-lg mb-2 mt-4" x-text="caseItem.title"></h3>
-                        <p class="text-sm text-gray-500 mb-6 h-10 overflow-hidden"
-                            x-text="caseItem.description.substring(0,80) + '...'"></p>
-
-                        <div x-show="!caseItem.completed">
-                            <button @click="selectCase(caseItem.id)"
-                                class="neu-btn-primary w-full py-2 rounded-lg text-sm">
-                                INICIAR MISIÓN
-                            </button>
-                        </div>
-                        <div x-show="caseItem.completed"
-                            class="w-full py-2 rounded-lg bg-gray-200 text-gray-500 font-bold text-center text-sm cursor-default">
-                            <i class="fa-solid fa-check mr-2"></i> COMPLETADO
-                        </div>
-                    </div>
-                </template>
-            </div>
-        </div>
-
-        <!-- View: Simulation -->
-        <div x-show="view === 'simulation'" class="w-full max-w-3xl" x-transition>
-            <div class="neu-flat p-8 md:p-12 rounded-3xl relative">
-                <!-- Header -->
-                <div class="flex justify-between items-start mb-8">
-                    <div>
-                        <h2 class="text-2xl font-bold text-gray-800" x-text="currentCase?.title"></h2>
-                        <span class="text-sm text-gray-400">Toma de Decisiones</span>
-                    </div>
-                    <button @click="view = 'cases-list'" class="neu-icon-btn w-10 h-10 text-red-400 hover:text-red-600">
-                        <i class="fa-solid fa-times"></i>
-                    </button>
-                </div>
-
-                <!-- Story Text -->
-                <div class="text-lg md:text-xl text-gray-600 leading-relaxed mb-10 min-h-[120px]"
-                    x-text="currentStep?.text"></div>
-
-                <!-- Options -->
-                <div class="space-y-4">
-                    <template x-for="(option, index) in currentStep?.options" :key="index">
-                        <button @click="chooseOption(option)"
-                            class="w-full text-left p-5 neu-concave rounded-xl hover:bg-gray-50 transition group flex items-start gap-3">
-                            <span class="font-bold text-gray-400 group-hover:text-green-600 mt-0.5"
-                                x-text="String.fromCharCode(65 + index)"></span>
-                            <span class="text-gray-600 font-medium group-hover:text-gray-800"
-                                x-text="option.text"></span>
-                        </button>
-                    </template>
-                </div>
-            </div>
-        </div>
-
-        <!-- View: Results -->
-        <div x-show="view === 'results'" class="w-full max-w-2xl text-center" x-transition>
-            <div class="neu-flat p-10 rounded-3xl">
-                <div
-                    class="w-24 h-24 mx-auto neu-convex rounded-full flex items-center justify-center text-4xl text-yellow-500 mb-6 animate-bounce">
-                    <i class="fa-solid fa-trophy"></i>
-                </div>
-                <h2 class="text-3xl font-bold text-gray-800 mb-2">¡Entrenamiento Completado!</h2>
-                <p class="text-gray-500 mb-10">Has finalizado los 5 escenarios. Aquí está tu perfil de desempeño.</p>
-
-                <!-- Stats Grid -->
-                <div class="grid grid-cols-2 gap-6 mb-10">
-                    <template x-for="(score, skill) in userStats" :key="skill">
-                        <div class="neu-concave p-4 rounded-xl">
-                            <div class="text-xs text-gray-400 uppercase tracking-widest mb-1" x-text="skill"></div>
-                            <div class="text-2xl font-bold" :class="getScoreColor(score)" x-text="score"></div>
-                        </div>
-                    </template>
-                </div>
-
-                <div class="space-y-4">
-                    <button @click="generatePDF()"
-                        class="neu-btn-primary w-full py-4 rounded-xl shadow-lg flex items-center justify-center gap-2">
-                        <i class="fa-solid fa-file-pdf"></i> DESCARGAR REPORTE PDF
-                    </button>
-                    <a href="../index.html" class="block text-gray-400 hover:text-gray-600 text-sm mt-4">Volver
-                        al Inicio</a>
-                </div>
-            </div>
-        </div>
-
-    </main>
-
-    <!-- Feedback Modal -->
-    <div x-show="showFeedbackModal"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 backdrop-blur-sm" x-cloak>
-        <div class="bg-[#e0e5ec] p-8 rounded-3xl max-w-md w-full shadow-2xl m-4 border-2"
-            :class="feedbackType === 'good' ? 'border-green-400' : 'border-gray-300'">
-            <h3 class="text-xl font-bold mb-4" :class="feedbackType === 'good' ? 'text-green-600' : 'text-gray-600'">
-                <i class="fa-solid" :class="feedbackType === 'good' ? 'fa-circle-check' : 'fa-circle-info'"></i>
-                <span x-text="feedbackType === 'good' ? '¡Excelente!' : 'Analizando...'"></span>
-            </h3>
-            <p class="text-gray-600 mb-8 leading-relaxed" x-text="feedbackMsg"></p>
-            <button @click="closeFeedback()"
-                class="neu-flat px-6 py-3 rounded-xl w-full font-bold hover:text-green-600 transition">
-                CONTINUAR
-            </button>
-        </div>
+<body class="flex flex-col">
+<!-- iconos -->
+<svg hidden aria-hidden="true"><symbol id="icono-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><path d="M16 3.128a4 4 0 0 1 0 7.744" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><circle cx="9" cy="7" r="4" /></symbol><symbol id="icono-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z" /></symbol><symbol id="icono-medal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.21 15 2.66 7.14a2 2 0 0 1 .13-2.2L4.4 2.8A2 2 0 0 1 6 2h12a2 2 0 0 1 1.6.8l1.6 2.14a2 2 0 0 1 .14 2.2L16.79 15" /><path d="M11 12 5.12 2.2" /><path d="m13 12 5.88-9.8" /><path d="M8 7h8" /><circle cx="12" cy="17" r="5" /><path d="M12 18v-2h-.5" /></symbol><symbol id="icono-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" /></symbol><symbol id="icono-store" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5" /><path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244" /><path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05" /></symbol><symbol id="icono-heart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" /><path d="M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" /></symbol><symbol id="icono-factory" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16h.01" /><path d="M16 16h.01" /><path d="M3 19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5a.5.5 0 0 0-.769-.422l-4.462 2.844A.5.5 0 0 1 15 10.5v-2a.5.5 0 0 0-.769-.422L9.77 10.922A.5.5 0 0 1 9 10.5V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z" /><path d="M8 16h.01" /></symbol><symbol id="icono-leaf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20a10 10 0 0 0 10-10 25.9 25.9 0 0 0-1.04-7.281 1 1 0 0 0-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0 0 11 20" /><path d="M2 21a5 5 0 0 1 2.911-4.544C7.613 15.212 8.351 15.24 11 13" /></symbol><symbol id="icono-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /><path d="m16 9-5.5 5.5L8 12" /></symbol><symbol id="icono-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol><symbol id="icono-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></symbol><symbol id="icono-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></symbol><symbol id="icono-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6" /><path d="M14 11v6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></symbol><symbol id="icono-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></symbol><symbol id="icono-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></symbol><symbol id="icono-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></symbol><symbol id="icono-retry" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></symbol><symbol id="icono-offline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01" /><path d="M8.5 16.429a5 5 0 0 1 7 0" /><path d="M5 12.859a10 10 0 0 1 5.17-2.69" /><path d="M19 12.859a10 10 0 0 0-2.007-1.523" /><path d="M2 8.82a15 15 0 0 1 4.177-2.643" /><path d="M22 8.82a15 15 0 0 0-11.288-3.764" /><path d="m2 2 20 20" /></symbol><symbol id="icono-error" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></symbol></svg>
+<!-- /iconos -->
+<a class="skip" href="#contenido" id="saltar">Saltar al contenido</a>
+<header class="site-head">
+  <div class="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2">
+    <a class="brand" href="#inicio"><img src="assets/images/mark.webp" width="40" height="37" alt="">RolPlay EDU</a>
+    <a class="nav-link" id="volver" href="#inicio">Volver al inicio</a>
+  </div>
+</header>
+<main id="contenido" class="mx-auto w-full max-w-5xl flex-1 px-4 py-8" tabindex="-1">
+  <noscript><p class="notice is-warning">El simulador necesita JavaScript. Actívalo en tu navegador y recarga la página.</p></noscript>
+</main>
+<footer class="site-foot border-t border-line bg-surface">
+  <div class="mx-auto flex max-w-5xl flex-wrap items-center gap-4 px-4 py-5 text-muted">
+    <img src="assets/images/sena.webp" width="40" height="39" alt="SENA">
+    <p class="flex-1">Centro Agropecuario de Buga, Regional Valle</p>
+    <a id="sitio-web" class="nav-link" href="https://roleplayedu.com/" rel="noopener" hidden>Ir al sitio web</a>
+  </div>
+</footer>
+<dialog class="dialog" id="dialogo" aria-labelledby="dialogo-titulo">
+  <h1 id="dialogo-titulo"></h1>
+  <p id="dialogo-texto" class="mt-2"></p>
+  <form method="dialog">
+    <div class="field w-full" id="dialogo-campo" hidden>
+      <label for="nombre">Nombre para el reporte (opcional)</label>
+      <input class="input" id="nombre" maxlength="80" autocomplete="name">
     </div>
-
-    <!-- Abandon Confirmation Modal -->
-    <div x-show="showAbandonModal"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 backdrop-blur-sm" x-transition.opacity
-        x-cloak>
-        <div class="bg-[#e0e5ec] p-8 rounded-3xl max-w-sm w-full shadow-2xl m-4 border-2 border-red-200">
-            <div class="text-center mb-6">
-                <div
-                    class="w-16 h-16 mx-auto neu-convex rounded-full flex items-center justify-center text-2xl text-red-500 mb-4">
-                    <i class="fa-solid fa-triangle-exclamation"></i>
-                </div>
-                <h3 class="text-xl font-bold text-gray-800 mb-2">¿Abandonar Misión?</h3>
-                <p class="text-gray-500 text-sm">Todo tu progreso actual se perderá y tendrás que iniciar desde cero.
-                </p>
-            </div>
-
-            <div class="flex gap-4">
-                <button @click="cancelAbandon()"
-                    class="w-1/2 neu-flat py-3 rounded-xl font-bold text-gray-600 hover:text-gray-800 transition">
-                    CANCELAR
-                </button>
-                <button @click="confirmAbandon()"
-                    class="w-1/2 neu-flat py-3 rounded-xl font-bold text-red-500 hover:text-red-700 transition border border-red-100">
-                    ABANDONAR
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Name Error Modal -->
-    <div x-show="showNameErrorModal"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 backdrop-blur-sm" x-transition.opacity
-        x-cloak>
-        <div class="bg-[#e0e5ec] p-8 rounded-3xl max-w-sm w-full shadow-2xl m-4 border-2 border-yellow-200">
-            <div class="text-center mb-6">
-                <div
-                    class="w-16 h-16 mx-auto neu-convex rounded-full flex items-center justify-center text-2xl text-yellow-500 mb-4">
-                    <i class="fa-solid fa-user-xmark"></i>
-                </div>
-                <h3 class="text-xl font-bold text-gray-800 mb-2">¡Falta tu Nombre!</h3>
-                <p class="text-gray-500 text-sm">Para generar tu certificado al final del entrenamiento, necesitamos
-                    saber a quién va dirigido.</p>
-            </div>
-
-            <button @click="showNameErrorModal = false"
-                class="neu-flat w-full py-3 rounded-xl font-bold text-gray-700 hover:text-green-600 transition">
-                ENTENDIDO
-            </button>
-        </div>
-    </div>
-
-    <script src="assets/js/cases.js"></script>
-    <script src="assets/js/app.js"></script>
+    <button class="btn btn-secondary" value="cancelar" id="dialogo-cancelar" autofocus>Cancelar</button>
+    <button class="btn" value="aceptar" id="dialogo-aceptar"></button>
+  </form>
+</dialog>
+<script src="assets/js/motor.js"></script>
+<script src="assets/js/casos/salud.js"></script>
+<script src="assets/js/casos/comercio.js"></script>
+<script src="assets/js/casos/industria.js"></script>
+<script src="assets/js/casos/agro.js"></script>
+<script src="assets/js/casos/transversal.js"></script>
+<script src="assets/js/reporte.js"></script>
+<script src="assets/js/app.js"></script>
 </body>
-
 </html>

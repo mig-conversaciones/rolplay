@@ -60,7 +60,7 @@ console.log(`Iconos: ${Object.keys(ICONS).length}`);
 const hash = (file) => createHash('sha256').update(readFileSync(at(file))).digest('hex').slice(0, 8);
 const layout = readFileSync(at('resources/landing/_layout.html'), 'utf8');
 const zip = at('landing/assets/offline.zip');
-const zipSize = existsSync(zip) ? `Pesa ${(statSync(zip).size / 1024 ** 2).toFixed(1).replace('.', ',')} MB` : '';
+const zipSize = existsSync(zip) ? `Pesa ${Math.round(statSync(zip).size / 1024)} KB` : '';
 for (const file of readdirSync(at('resources/landing')).filter((name) => name.endsWith('.html') && !name.startsWith('_'))) {
   const source = readFileSync(at('resources/landing', file), 'utf8');
   const [, header, content] = source.match(/^<!--\r?\n([\s\S]*?)\r?\n-->\r?\n([\s\S]*)$/);

@@ -168,6 +168,9 @@
     &[aria-pressed="true"] { border-color: var(--color-brand); background: var(--color-brand-soft); .option-key { background: var(--color-brand); color: white; } }
     &:disabled:not([aria-pressed="true"]) { opacity: 0.6; }
   }
+  /* Tras confirmar, la opción elegida toma el color de su consecuencia. */
+  :is(form, article):has(.outcome.is-neutral) .option[aria-pressed="true"] { border-color: #b37a14; background: var(--color-warn-soft); .option-key { background: var(--color-warn); } }
+  :is(form, article):has(.outcome.is-bad) .option[aria-pressed="true"] { border-color: var(--color-danger); background: var(--color-danger-soft); .option-key { background: var(--color-danger); } }
   .outcome {
     display: grid; gap: 0.6rem; padding: 1.1rem 1.25rem; border-radius: 1rem; background: white; border: 2px solid var(--color-control);
     .outcome-title { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; font-size: 1.1rem; }

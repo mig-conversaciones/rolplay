@@ -1,0 +1,51 @@
+@import "tailwindcss" source(none);
+@source "../../offline/index.html";
+@source "../../offline/assets/js/app.js";
+@import "./tokens.css";
+@import "./base.css";
+@import "./components.css";
+
+@layer components {
+  [data-sector] { --sector: var(--color-navy); --sector-soft: #dfe8ee; }
+  [data-sector="salud"] { --sector: #0a5a8a; --sector-soft: #dcebf5; }
+  [data-sector="comercio"] { --sector: #8a4200; --sector-soft: #fae6d3; }
+  [data-sector="industria"] { --sector: #51408f; --sector-soft: #e6e2f4; }
+  [data-sector="agro"] { --sector: #3d6414; --sector-soft: #e3efd5; }
+
+  .sectors { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); > li { display: grid; } }
+  .sector {
+    display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 1.1rem; align-content: center; align-items: center; padding: 1.4rem;
+    background: var(--color-surface); border-radius: var(--radius-card); box-shadow: var(--shadow-soft); border: 2px solid transparent;
+    transition: border-color 0.15s;
+    &:hover { border-color: var(--sector); }
+    > :not(.sector-icon) { grid-column: 2; }
+  }
+  .sector-icon { grid-row: 1 / span 3; display: grid; place-items: center; inline-size: 4.5rem; block-size: 4.5rem; border-radius: 1.25rem; background: var(--sector); color: white; .icon { inline-size: 2.2rem; block-size: 2.2rem; } }
+  .sector-name { font-size: 1.3rem; font-weight: 600; color: var(--sector); line-height: 1.25; }
+  .sector-progress { font-weight: 500; }
+  .sector-title { display: flex; align-items: center; gap: 0.6rem; color: var(--sector); }
+  .sector-tag { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.3rem 0.85rem; border-radius: 999px; background: var(--sector-soft); color: var(--sector); font-weight: 600; }
+
+  .resume { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; background: var(--sector-soft); }
+  .badges { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); li { display: flex; align-items: center; gap: 0.9rem; } }
+  .case { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 0.5rem 1rem; @media (width < 40rem) { grid-template-columns: 1fr auto; > div { grid-column: 1 / -1; } .badge { justify-self: start; } } }
+
+  .game { display: grid; gap: 1.4rem; max-inline-size: 48rem; margin-inline: auto; h1 { color: var(--sector); } }
+  .game-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+  .cast { display: grid; gap: 0.75rem 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+  .gauges {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem clamp(0.75rem, 3vw, 2rem);
+    > div { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem; align-items: baseline; min-inline-size: 0; }
+    dt { color: var(--color-muted); }
+    dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .meter { grid-column: 1 / -1; }
+    @media (width < 30rem) { > div { grid-template-columns: 1fr; } }
+  }
+  .delta { margin-inline-start: 0.35rem; font-size: 0.95rem; &.is-up { color: var(--color-brand); } &.is-down { color: var(--color-danger); } }
+  .review {
+    summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; min-block-size: 2.75rem; }
+    summary::after { content: "Ver decisiones"; color: var(--color-brand); font-weight: 600; }
+    &[open] summary::after { content: "Ocultar"; }
+    .review-title { flex: 1 1 14rem; font-weight: 600; color: var(--color-navy); font-size: 1.1rem; }
+  }
+}
