@@ -7,7 +7,7 @@
  */
 ?>
 <div class="stack">
-    <div class="page-head"><h1>Usuarios</h1><a class="btn" href="<?= e(url('/admin/users/create')) ?>"><?= icon('plus') ?>Crear usuario</a></div>
+    <div class="page-head"><h1><?= icon('users', 'h1-icon') ?>Usuarios</h1><a class="btn" href="<?= e(url('/admin/users/create')) ?>"><?= icon('plus') ?>Crear usuario</a></div>
     <search class="card"><form class="filters" method="get" action="<?= e(url('/admin/users')) ?>">
         <div class="field"><label for="name">Nombre</label><input class="input" id="name" name="name" value="<?= e($filters['name']) ?>"></div>
         <div class="field"><label for="email">Correo</label><input class="input" id="email" name="email" value="<?= e($filters['email']) ?>"></div>
@@ -31,7 +31,7 @@
                     <td data-label="Estado"><span><?= (bool) $row['active'] ? badge('Activo', 'good') : badge('Inactivo') ?></span></td>
                     <td><div class="actions">
                         <a class="btn btn-quiet" href="<?= e(url("/admin/users/{$id}/edit")) ?>" aria-label="Editar a <?= e($row['name']) ?>"><?= icon('pencil') ?>Editar</a>
-                        <?= $id === $user['id'] ? '' : action_button("/admin/users/{$id}/delete", 'Eliminar', 'trash', 'Se eliminará la cuenta de ' . $row['name'] . ' con su historial. No se puede deshacer. Si solo quieres impedir su acceso, desactívala.', 'btn-quiet btn-danger') ?>
+                        <?= $id === $user['id'] ? '' : action_button("/admin/users/{$id}/delete", 'Eliminar', 'trash', 'Se eliminará la cuenta de ' . $row['name'] . ' con su historial. No se puede deshacer. Si solo quieres impedir su acceso, desactívala.', 'btn-quiet btn-danger', about: $row['name']) ?>
                     </div></td>
                 </tr>
 <?php endforeach ?>

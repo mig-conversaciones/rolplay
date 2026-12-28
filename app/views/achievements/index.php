@@ -7,7 +7,7 @@
 ?>
 <div class="stack">
     <div class="page-head">
-        <div><h1>Mis logros</h1><p>Se desbloquean al terminar simulaciones.</p></div>
+        <div><h1><?= icon('trophy', 'h1-icon') ?>Mis logros</h1><p>Se desbloquean al terminar simulaciones.</p></div>
         <div class="skill w-full max-w-xs"><span>Desbloqueados</span><span><?= $unlocked ?> de <?= $total ?></span><progress class="meter" max="<?= max(1, $total) ?>" value="<?= $unlocked ?>" aria-label="Logros desbloqueados"></progress></div>
     </div>
 <?php foreach ($achievements as $category => $items): ?>

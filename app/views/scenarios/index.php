@@ -10,7 +10,7 @@ sort($areas);
 <div class="stack">
     <div class="page-head">
         <div>
-            <h1><?= $fromRoute ? 'Escenarios de tu ruta' : 'Elige un escenario' ?></h1>
+            <h1><?= icon('clipboard', 'h1-icon') ?><?= $fromRoute ? 'Escenarios de tu ruta' : 'Elige un escenario' ?></h1>
             <p><?= $fromRoute ? 'Estos son los que te faltan. Al terminarlos verás el catálogo completo.' : 'Cada uno te pone ante una situación de trabajo. Decide, mira qué pasa y vuelve a intentarlo.' ?></p>
         </div>
     </div>

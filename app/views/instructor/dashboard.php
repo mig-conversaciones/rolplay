@@ -12,7 +12,7 @@
 ?>
 <div class="stack">
     <div class="page-head">
-        <div><h1>Seguimiento</h1><p>Avance de los aprendices y resultados por escenario.</p></div>
+        <div><h1><?= icon('chart', 'h1-icon') ?>Seguimiento</h1><p>Avance de los aprendices y resultados por escenario.</p></div>
 <?php if ($selectedFicha !== ''): ?>
         <a class="btn" href="<?= e(url('/instructor/reports/group') . '?' . http_build_query(['ficha' => $selectedFicha])) ?>"><?= icon('download') ?>Informe de la ficha <?= e($selectedFicha) ?></a>
 <?php endif ?>

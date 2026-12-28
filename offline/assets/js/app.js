@@ -155,14 +155,16 @@
     var ganadas = RP.insignias(datos);
     var hayDatos = Object.keys(datos.progreso).length > 0 || datos.partida;
     mostrar('Simulador offline', '', [
-      el('div', { class: 'page-head' }, el('div', {},
-        el('h1', {}, '¿Dónde quieres practicar?'),
-        el('p', {}, 'Cada partida trae cuatro casos de tu sector y uno transversal. Decide, mira la consecuencia y descubre qué funcionaba mejor.'))),
+      el('section', { class: 'card welcome' },
+        el('span', { class: 'sector-icon' }, icono('users')),
+        el('h1', {}, 'Bienvenido al simulador'),
+        el('p', {}, 'Cada partida trae cuatro casos de tu sector y uno transversal. Decide, mira la consecuencia y descubre qué funcionaba mejor.')),
       !guardable && el('p', { class: 'notice is-warning mt-6' }, icono('alert'), el('span', {}, 'Este navegador no permite guardar datos. Puedes jugar, pero perderás el avance al cerrar o recargar.')),
       datos.partida && el('section', { class: 'card resume mt-6', 'data-sector': datos.partida.sector },
         el('div', {}, el('h2', {}, 'Tienes una partida pendiente'),
           el('p', { class: 'text-muted' }, RP.SECTORES[datos.partida.sector].nombre + ', caso ' + Math.min(datos.partida.terminados.length + 1, datos.partida.ids.length) + ' de ' + datos.partida.ids.length)),
         el('a', { class: 'btn', href: '#partida' }, 'Continuar')),
+      el('h2', { class: 'mt-12 text-center text-2xl' }, 'Elige tu sector'),
       el('ul', { class: 'sectors mt-6' }, ['salud', 'comercio', 'industria', 'agro'].map(function (clave) {
         var sector = RP.SECTORES[clave];
         return el('li', {}, el('a', { class: 'sector', href: '#' + clave, 'data-sector': clave },
@@ -171,7 +173,7 @@
           el('span', { class: 'text-muted' }, sector.lugar),
           el('span', { class: 'sector-progress' }, logrados(clave) + ' de ' + RP.delSector(clave).length + ' casos logrados')));
       })),
-      el('p', { class: 'mt-6' }, el('a', { href: '#transversal' }, 'Ver los casos transversales'), ' (' + logrados('transversal') + ' de ' + RP.delSector('transversal').length + ' logrados)'),
+      el('p', { class: 'mt-8 text-center' }, el('a', { href: '#transversal' }, 'Ver los casos transversales'), ' (' + logrados('transversal') + ' de ' + RP.delSector('transversal').length + ' logrados)'),
       ganadas.length > 0 && el('section', { class: 'mt-10' }, el('h2', {}, 'Tus insignias'), listaInsignias(ganadas)),
       hayDatos && guardable && el('section', { class: 'mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5' },
         el('p', { class: 'text-muted' }, 'Tu progreso está guardado solo en este dispositivo.'),
@@ -263,7 +265,7 @@
       RP.decidir(estado, elegida);
       guardar();
       pintar();
-      var resultado = principal.querySelector('.outcome-title');
+      var resultado = principal.querySelector('.outcome');
       resultado.focus({ preventScroll: true });
       resultado.scrollIntoView({ block: 'center' });
     } }, 'Confirmar decisión');
@@ -281,11 +283,11 @@
       medidas(estado.medidas, opcion && opcion.slice(5)),
       el('p', { class: 'situation' }, paso[1]),
       el('div', { class: 'options', role: 'group', 'aria-label': 'Elige qué haces' }, botones),
-      resuelta && el('div', { class: 'outcome ' + { 2: 'is-good', 1: 'is-neutral', 0: 'is-bad' }[opcion[0]] },
-        el('h2', { class: 'outcome-title', tabindex: -1 }, icono(opcion[0] === 2 ? 'check' : opcion[0] === 1 ? 'info' : 'alert'), 'Decisión ' + RP.CALIDAD[opcion[0]]),
-        el('p', {}, opcion[3]),
-        el('p', { class: 'text-muted' }, opcion[4]),
-        opcion[0] !== 2 && el('p', {}, el('strong', {}, 'Funcionaba mejor: '), paso[2].filter(function (otra) { return otra[0] === 2; })[0][2])),
+      resuelta && el('div', { class: 'outcome ' + { 2: 'is-good', 1: 'is-neutral', 0: 'is-bad' }[opcion[0]], role: 'group', tabindex: -1, 'aria-labelledby': 'consecuencia-titulo', 'aria-describedby': 'consecuencia-texto consecuencia-razon consecuencia-mejor' },
+        el('h2', { class: 'outcome-title', id: 'consecuencia-titulo' }, icono(opcion[0] === 2 ? 'check' : opcion[0] === 1 ? 'info' : 'alert'), 'Decisión ' + RP.CALIDAD[opcion[0]]),
+        el('p', { id: 'consecuencia-texto' }, opcion[3]),
+        el('p', { class: 'text-muted', id: 'consecuencia-razon' }, opcion[4]),
+        opcion[0] !== 2 && el('p', { id: 'consecuencia-mejor' }, el('strong', {}, 'Funcionaba mejor: '), paso[2].filter(function (otra) { return otra[0] === 2; })[0][2])),
       el('div', { class: 'row justify-end' }, resuelta
         ? el('button', { class: 'btn', type: 'button', onclick: function () {
           RP.avanzar(estado);

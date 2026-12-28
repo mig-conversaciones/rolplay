@@ -3,7 +3,7 @@
 $switch = static fn(string $key, string $label, string $hint): string => '<label class="check"><input type="checkbox" name="' . $key . '" value="1"' . ($settings[$key] === '1' ? ' checked' : '') . '><span>' . e($label) . '<br><span class="hint">' . e($hint) . '</span></span></label>';
 ?>
 <div class="mx-auto max-w-3xl stack">
-    <div class="page-head"><h1>Ajustes</h1><a class="btn btn-secondary" href="<?= e(url('/admin/logs')) ?>"><?= icon('file') ?>Ver registros</a></div>
+    <div class="page-head"><h1><?= icon('settings', 'h1-icon') ?>Ajustes</h1><a class="btn btn-secondary" href="<?= e(url('/admin/logs')) ?>"><?= icon('file') ?>Ver registros</a></div>
     <form class="card form" method="post" action="<?= e(url('/admin/settings')) ?>" data-once>
         <?= csrf_field() ?>
         <?= field('app_name', 'Nombre de la plataforma', ['value' => $settings['app_name'], 'attrs' => ['required' => true, 'maxlength' => 100]]) ?>

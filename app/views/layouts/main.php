@@ -26,7 +26,7 @@ $navLinks = static function (array $items): string {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($pageTitle) ?></title>
     <meta name="robots" content="noindex">
-    <meta name="theme-color" content="#f5f8f9">
+    <meta name="theme-color" content="#e0e5ec">
     <meta name="csrf-token" content="<?= e(\App\Core\Controller::csrfToken()) ?>">
     <link rel="icon" type="image/png" href="<?= e(asset('images/favicon.png')) ?>">
     <link rel="preload" href="<?= e(url('/assets/fonts/outfit.woff2')) ?>" as="font" type="font/woff2" crossorigin>
@@ -37,9 +37,10 @@ $navLinks = static function (array $items): string {
 <a class="skip" href="#contenido">Saltar al contenido</a>
 
 <header class="site-head">
-    <div class="mx-auto flex w-full max-w-7xl items-center gap-2 px-4 py-2">
+    <div class="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-2 px-4 py-3">
         <a class="brand" href="<?= e(url('/')) ?>">
-            <img src="<?= e(asset('images/mark.webp')) ?>" alt="" width="40" height="40"><?= e($appName) ?>
+            <img src="<?= e(asset('images/sena.webp')) ?>" alt="SENA" width="40" height="40" class="max-sm:hidden"><span class="brand-line max-sm:hidden" aria-hidden="true"></span>
+            <img src="<?= e(asset('images/mark.webp')) ?>" alt="" width="40" height="37"><span class="max-sm:text-lg"><?= preg_replace('/\bEDU\b/', '<span class="edu">EDU</span>', e($appName)) ?></span>
         </a>
 <?php if ($user !== null): ?>
         <?php /* Con muchas secciones, solo el texto cabe en una línea. */ ?>
@@ -54,6 +55,13 @@ $navLinks = static function (array $items): string {
                 <?= icon('menu', 'xl:hidden') ?><?= icon('user', 'max-xl:hidden') ?><span class="max-sm:sr-only"><span class="xl:hidden">Menú</span><span class="max-xl:hidden">Mi cuenta</span></span>
             </button>
         </div>
+<?php else: ?>
+        <nav class="ms-auto" aria-label="Principal">
+            <ul class="flex items-center gap-1 sm:gap-3">
+                <li><a class="nav-link max-sm:hidden" href="<?= e(url('/login')) ?>"><?= icon('login') ?>Entrar</a></li>
+                <li><a class="btn" href="<?= e(url('/register')) ?>"><?= icon('user', 'max-sm:hidden') ?>Registrarse</a></li>
+            </ul>
+        </nav>
 <?php endif ?>
     </div>
 </header>
@@ -82,10 +90,9 @@ $navLinks = static function (array $items): string {
     <?= $content ?>
 </main>
 
-<footer class="site-foot border-t border-line">
+<footer class="site-foot mt-8">
     <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-5 text-muted">
-        <img src="<?= e(asset('images/sena.webp')) ?>" alt="SENA" width="40" height="40" loading="lazy">
-        <p>Centro Agropecuario de Buga, Regional Valle</p>
+        <p>Producto Técnico Pedagógico · SENA, Centro Agropecuario de Buga, Regional Valle</p>
     </div>
 </footer>
 

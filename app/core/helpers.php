@@ -103,7 +103,7 @@ function attrs(array $attributes): string
  *
  * Opciones: type (input, textarea, select), value, hint, errors, choices, attrs, id.
  *
- * @param array{type?: string, value?: mixed, hint?: string, errors?: array<string, list<string>>, choices?: array<array-key, string>, attrs?: array<string, mixed>, id?: string} $options
+ * @param array{icon?: string, type?: string, value?: mixed, hint?: string, errors?: array<string, list<string>>, choices?: array<array-key, string>, attrs?: array<string, mixed>, id?: string} $options
  */
 function field(string $name, string $label, array $options = []): string
 {
@@ -111,6 +111,7 @@ function field(string $name, string $label, array $options = []): string
     $id = $options['id'] ?? str_replace('_', '-', $name);
     $messages = $options['errors'][$name] ?? [];
     $hint = $options['hint'] ?? '';
+    $icon = isset($options['icon']) ? icon($options['icon']) : '';
     $describedBy = trim(($hint === '' ? '' : "{$id}-hint ") . ($messages === [] ? '' : "{$id}-error"));
     $value = $options['value'] ?? '';
     $required = ($options['attrs']['required'] ?? false) === true;
@@ -133,7 +134,7 @@ function field(string $name, string $label, array $options = []): string
         default => '<input' . attrs(['type' => $type, 'value' => $type === 'file' ? null : (string) $value, ...$attributes]) . '>',
     };
 
-    return '<div class="field"><label for="' . e($id) . '">' . e($label) . ($required ? '' : ' <span class="hint">(opcional)</span>') . '</label>'
+    return '<div class="field"><label for="' . e($id) . '">' . $icon . e($label) . ($required ? '' : ' <span class="hint">(opcional)</span>') . '</label>'
         . ($hint === '' ? '' : '<p class="hint" id="' . e($id) . '-hint">' . e($hint) . '</p>')
         . $control
         . ($messages === [] ? '' : '<p class="error" id="' . e($id) . '-error">' . e(implode(' ', $messages)) . '</p>')
@@ -167,9 +168,11 @@ function badge(string $text, string $tone = ''): string
 /**
  * Botón que envía una acción por POST y pide confirmación si recibe un mensaje.
  *
+ * $about nombra el elemento al que afecta: en una lista, distingue un «Eliminar» de otro para quien no ve la pantalla.
+ *
  * @param array<string, scalar|null> $fields
  */
-function action_button(string $path, string $text, string $icon, string $confirm = '', string $class = 'btn-quiet', array $fields = []): string
+function action_button(string $path, string $text, string $icon, string $confirm = '', string $class = 'btn-quiet', array $fields = [], string $about = ''): string
 {
     $hidden = '';
     foreach ($fields as $name => $value) {
@@ -177,5 +180,5 @@ function action_button(string $path, string $text, string $icon, string $confirm
     }
 
     return '<form method="post" action="' . e(url($path)) . '"' . attrs(['data-confirm' => $confirm === '' ? null : $confirm, 'data-confirm-action' => $confirm === '' ? null : $text]) . '>'
-        . csrf_field() . $hidden . '<button class="btn ' . e($class) . '">' . icon($icon) . e($text) . '</button></form>';
+        . csrf_field() . $hidden . '<button' . attrs(['class' => trim('btn ' . $class), 'aria-label' => $about === '' ? null : "{$text}: {$about}"]) . '>' . icon($icon) . e($text) . '</button></form>';
 }

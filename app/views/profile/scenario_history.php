@@ -23,9 +23,9 @@
                     <td data-label="Resultado" class="num"><?= percent($attempt['score_percent']) ?></td>
                     <td><div class="actions">
 <?php if ($done): ?>
-                        <a class="btn btn-quiet" href="<?= e(url('/sessions/' . (int) $attempt['id'] . '/results')) ?>">Ver resultado</a>
+                        <a class="btn btn-quiet" href="<?= e(url('/sessions/' . (int) $attempt['id'] . '/results')) ?>" aria-label="Ver resultado: intento del <?= e(format_date($attempt['started_at'], true)) ?>">Ver resultado</a>
 <?php endif ?>
-                        <?= action_button('/sessions/' . (int) $attempt['id'] . '/delete', 'Eliminar', 'trash', 'Se eliminará el intento del ' . format_date($attempt['started_at'], true) . '. No se puede deshacer.', 'btn-quiet btn-danger', ['return_to' => 'history']) ?>
+                        <?= action_button('/sessions/' . (int) $attempt['id'] . '/delete', 'Eliminar', 'trash', 'Se eliminará el intento del ' . format_date($attempt['started_at'], true) . '. No se puede deshacer.', 'btn-quiet btn-danger', ['return_to' => 'history'], 'intento del ' . format_date($attempt['started_at'], true)) ?>
                     </div></td>
                 </tr>
 <?php endforeach ?>

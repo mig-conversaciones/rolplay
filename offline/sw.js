@@ -1,5 +1,5 @@
 /* Guarda el simulador para usarlo sin conexión. La primera línea la escribe scripts/build-offline.mjs. */
-const BUILD = {"version":"846879c48a","files":["./","assets/css/offline.css","assets/fonts/outfit.woff2","assets/images/favicon.png","assets/images/mark.webp","assets/images/sena.webp","assets/js/app.js","assets/js/casos/agro.js","assets/js/casos/comercio.js","assets/js/casos/industria.js","assets/js/casos/salud.js","assets/js/casos/transversal.js","assets/js/motor.js","assets/js/reporte.js","assets/js/vendor/jspdf.umd.min.js"]};
+const BUILD = {"version":"de45b2fef0","files":["./","assets/css/offline.css","assets/fonts/outfit.woff2","assets/images/favicon.png","assets/images/mark.webp","assets/images/sena.webp","assets/js/app.js","assets/js/casos/agro.js","assets/js/casos/comercio.js","assets/js/casos/industria.js","assets/js/casos/salud.js","assets/js/casos/transversal.js","assets/js/motor.js","assets/js/reporte.js","assets/js/vendor/jspdf.umd.min.js"]};
 const CACHE = `rolplay-offline-${BUILD.version}`;
 
 self.addEventListener('install', (event) => {

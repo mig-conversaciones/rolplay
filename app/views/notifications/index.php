@@ -7,7 +7,7 @@ $hasUnread = array_any($notifications, static fn(array $n): bool => !(bool) $n['
 ?>
 <div class="mx-auto max-w-3xl stack">
     <div class="page-head">
-        <h1>Notificaciones</h1>
+        <h1><?= icon('bell', 'h1-icon') ?>Notificaciones</h1>
 <?php if ($hasUnread): ?>
         <?= action_button('/notifications/read-all', 'Marcar todas como leídas', 'check', '', 'btn-secondary') ?>
 <?php endif ?>
@@ -27,7 +27,7 @@ $hasUnread = array_any($notifications, static fn(array $n): bool => !(bool) $n['
                 <p><?= e($item['message']) ?></p>
                 <p class="hint"><?= e(format_date($item['created_at'], true)) ?></p>
             </div>
-            <?= (bool) $item['is_read'] ? '' : action_button('/notifications/' . (int) $item['id'] . '/read', 'Marcar como leída', 'check') ?>
+            <?= (bool) $item['is_read'] ? '' : action_button('/notifications/' . (int) $item['id'] . '/read', 'Marcar como leída', 'check', about: (string) $item['title']) ?>
         </li>
 <?php endforeach ?>
     </ul>

@@ -7,7 +7,7 @@ $heading = match (true) {
     $status === 404 => 'No encontramos esta página',
     $status === 403 => 'No tienes acceso a esta página',
     $status === 419 => 'La página caducó',
-    $status === 503 => 'Estamos en mantenimiento',
+    $status === 503 => 'Volvemos pronto',
     default => 'No pudimos completar la acción',
 };
 ?>

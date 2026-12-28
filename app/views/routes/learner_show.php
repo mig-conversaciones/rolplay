@@ -7,7 +7,7 @@
 ?>
 <div class="mx-auto max-w-3xl stack">
     <a class="back" href="<?= e(url('/routes')) ?>"><?= icon('back') ?>Mis rutas</a>
-    <div class="page-head"><div><h1><?= e($route['name']) ?></h1><p><?= e($route['description']) ?></p></div></div>
+    <div class="page-head"><div><h1><?= icon('route', 'h1-icon') ?><?= e($route['name']) ?></h1><p><?= e($route['description']) ?></p></div></div>
     <section class="card" aria-label="Escenarios de la ruta">
         <ol class="trail">
 <?php foreach ($scenarios as $scenario): $done = in_array((int) $scenario['id'], $completedIds, true); ?>

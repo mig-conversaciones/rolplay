@@ -5,7 +5,7 @@ $states = ['pending' => 'Sin analizar', 'analyzing' => 'Analizando', 'completed'
 ?>
 <div class="stack">
     <div class="page-head">
-        <div><h1>Programas de formación</h1><p>Crea simulaciones a partir de las competencias de cada programa.</p></div>
+        <div><h1><?= icon('book', 'h1-icon') ?>Programas de formación</h1><p>Crea simulaciones a partir de las competencias de cada programa.</p></div>
         <a class="btn" href="<?= e(url('/instructor/programs/create')) ?>"><?= icon('plus') ?>Cargar programa</a>
     </div>
 <?php if ($programs === []): ?>

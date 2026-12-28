@@ -5,7 +5,7 @@
  */
 ?>
 <div class="stack">
-    <div class="page-head"><h1>Panel de administración</h1><a class="btn" href="<?= e(url('/admin/users/create')) ?>"><?= icon('plus') ?>Crear usuario</a></div>
+    <div class="page-head"><h1><?= icon('gauge', 'h1-icon') ?>Panel de administración</h1><a class="btn" href="<?= e(url('/admin/users/create')) ?>"><?= icon('plus') ?>Crear usuario</a></div>
     <dl class="grid-stats">
         <div class="stat"><dt>Aprendices</dt><dd><?= (int) $stats['total_aprendices'] ?></dd></div>
         <div class="stat"><dt>Instructores</dt><dd><?= (int) $stats['total_instructores'] ?></dd></div>

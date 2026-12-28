@@ -8,7 +8,7 @@
 ?>
 <div class="mx-auto max-w-3xl stack">
     <a class="back" href="<?= e(url('/instructor/programs')) ?>"><?= icon('back') ?>Programas</a>
-    <div class="page-head"><div><h1>Cargar programa</h1><p>Escribe los datos o complétalos a partir del PDF del programa.</p></div></div>
+    <div class="page-head"><div><h1><?= icon('book', 'h1-icon') ?>Cargar programa</h1><p>Escribe los datos o complétalos a partir del PDF del programa.</p></div></div>
     <form class="card form" method="post" enctype="multipart/form-data" action="<?= e(url('/instructor/programs')) ?>" id="programa" data-once>
         <?= csrf_field() ?>
         <input type="hidden" name="analysis_json" id="analysis-json" value="<?= e($old['analysis_json'] ?? '') ?>">

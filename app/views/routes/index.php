@@ -3,7 +3,7 @@
 ?>
 <div class="stack">
     <div class="page-head">
-        <div><h1>Rutas de aprendizaje</h1><p>Agrupa escenarios en un orden y asígnalos a tus fichas.</p></div>
+        <div><h1><?= icon('route', 'h1-icon') ?>Rutas de aprendizaje</h1><p>Agrupa escenarios en un orden y asígnalos a tus fichas.</p></div>
         <a class="btn" href="<?= e(url('/instructor/routes/create')) ?>"><?= icon('plus') ?>Crear ruta</a>
     </div>
 <?php if ($routes === []): ?>

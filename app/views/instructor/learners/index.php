@@ -6,7 +6,7 @@
  */
 ?>
 <div class="stack">
-    <div class="page-head"><div><h1>Aprendices</h1><p>Actualiza sus datos, su ficha o su contraseña.</p></div></div>
+    <div class="page-head"><div><h1><?= icon('graduation', 'h1-icon') ?>Aprendices</h1><p>Actualiza sus datos, su ficha o su contraseña.</p></div></div>
     <search class="card"><form class="filters" method="get" action="<?= e(url('/instructor/aprendices')) ?>">
         <div class="field"><label for="name">Nombre</label><input class="input" id="name" name="name" value="<?= e($filters['name']) ?>"></div>
         <div class="field"><label for="email">Correo</label><input class="input" id="email" name="email" value="<?= e($filters['email']) ?>"></div>

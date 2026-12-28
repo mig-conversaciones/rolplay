@@ -17,21 +17,26 @@
 
 @theme {
   --font-sans: "Outfit", "Outfit reserva", system-ui, sans-serif;
-  --color-canvas: #e8edf0;
-  --color-surface: #f5f8f9;
-  --color-line: #c3ced4;
-  --color-control: #64757f;
-  --color-ink: #1d2b33;
-  --color-muted: #47575f;
-  --color-brand: #007832;
-  --color-brand-dark: #005c26;
-  --color-brand-soft: #dcefe2;
+  --color-canvas: #e0e5ec;
+  --color-surface: #e0e5ec;
+  --color-line: #c2ccda;
+  --color-control: #6b788e;
+  --color-ink: #3d4552;
+  --color-muted: #566070;
+  --color-brand: #006e2e;
+  --color-brand-dark: #00541f;
+  --color-brand-soft: #d2e8d6;
   --color-accent: #39a900;
-  --color-navy: #00304d;
+  --color-navy: #374151;
+  --color-accent-text: #15803d;
+  --color-focus: #00304d;
   --color-warn: #7a4b00;
   --color-warn-soft: #fdf0cf;
   --color-danger: #a3231c;
   --color-danger-soft: #fbe3e1;
-  --radius-card: 1.25rem;
-  --shadow-soft: 6px 6px 14px rgb(163 177 198 / 0.5), -6px -6px 14px rgb(255 255 255 / 0.9);
+  --radius-card: 1.5rem;
+  /* Relieves de la marca: saliente, saliente pequeño y hundido. */
+  --shadow-soft: 9px 9px 16px #a3b1c6, -9px -9px 16px #ffffff;
+  --shadow-small: 5px 5px 10px #a3b1c6, -5px -5px 10px #ffffff;
+  --shadow-inset: inset 5px 5px 10px #a3b1c6, inset -5px -5px 10px #ffffff;
 }

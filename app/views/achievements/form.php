@@ -11,7 +11,7 @@ $currentIcon = $old['icon'] ?? 'trophy';
 ?>
 <div class="mx-auto max-w-3xl stack">
     <a class="back" href="<?= e(url('/achievements/manage')) ?>"><?= icon('back') ?>Gestionar logros</a>
-    <h1><?= $achievementId === null ? 'Crear logro' : 'Editar logro' ?></h1>
+    <h1><?= icon('trophy', 'h1-icon') ?><?= $achievementId === null ? 'Crear logro' : 'Editar logro' ?></h1>
     <form class="card form" method="post" action="<?= e(url('/achievements' . ($achievementId === null ? '' : "/{$achievementId}"))) ?>" data-once>
         <?= csrf_field() ?>
         <?= field('name', 'Nombre', ['value' => $old['name'] ?? '', 'errors' => $errors, 'attrs' => ['required' => true, 'minlength' => 3, 'maxlength' => 100]]) ?>

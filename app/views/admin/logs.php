@@ -6,13 +6,13 @@
 ?>
 <div class="stack">
     <a class="back" href="<?= e(url('/admin/settings')) ?>"><?= icon('back') ?>Ajustes</a>
-    <h1>Registros del sistema</h1>
+    <h1><?= icon('file', 'h1-icon') ?>Registros del sistema</h1>
 <?php if ($files === []): ?>
     <div class="card empty"><?= icon('check') ?><p>No hay registros. Aquí aparecen los errores del sistema.</p></div>
 <?php else: ?>
     <section class="card stack">
         <h2><?= e($files[0]['name']) ?>: últimas líneas</h2>
-        <pre class="max-h-[32rem] overflow-auto rounded-xl border border-line bg-white p-4 text-sm" tabindex="0" aria-label="Contenido del registro"><?= e($content) ?></pre>
+        <pre class="max-h-[32rem] overflow-auto well rounded-2xl p-4 text-sm" tabindex="0" aria-label="Contenido del registro"><?= e($content) ?></pre>
     </section>
     <section class="card table-wrap"><table class="table">
         <caption>Archivos</caption>

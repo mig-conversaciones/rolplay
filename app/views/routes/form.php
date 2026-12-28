@@ -14,7 +14,7 @@ $back = $routeId === null ? '/instructor/routes' : "/instructor/routes/{$routeId
 ?>
 <div class="mx-auto max-w-3xl stack">
     <a class="back" href="<?= e(url($back)) ?>"><?= icon('back') ?>Volver</a>
-    <h1><?= $routeId === null ? 'Crear ruta' : 'Editar ruta' ?></h1>
+    <h1><?= icon('route', 'h1-icon') ?><?= $routeId === null ? 'Crear ruta' : 'Editar ruta' ?></h1>
     <form class="card form" method="post" action="<?= e(url('/instructor/routes' . ($routeId === null ? '' : "/{$routeId}"))) ?>" data-once>
         <?= csrf_field() ?>
         <?= field('name', 'Nombre', ['value' => $old['name'] ?? '', 'errors' => $errors, 'attrs' => ['required' => true, 'minlength' => 4, 'maxlength' => 255]]) ?>
@@ -30,14 +30,15 @@ $back = $routeId === null ? '/instructor/routes' : "/instructor/routes/{$routeId
 <?php if (isset($errors['scenario_ids'])): ?>
             <p class="error" id="escenarios-error"><?= e(implode(' ', $errors['scenario_ids'])) ?></p>
 <?php endif ?>
-            <ul class="mt-2 max-h-[28rem] overflow-y-auto rounded-xl border border-line bg-white px-3" data-sortable>
+            <ul class="mt-2 max-h-[28rem] overflow-y-auto well rounded-2xl px-3" data-sortable>
 <?php foreach ([...$ordered, ...$rest] as $scenario): $sid = (int) $scenario['id']; ?>
-                <li class="flex items-center justify-between gap-3 border-b border-line last:border-0">
+                <li data-title="<?= e($scenario['title']) ?>" class="flex flex-wrap items-center justify-between gap-3 border-b border-line last:border-0">
                     <label class="check"><input type="checkbox" name="scenario_ids[]" value="<?= $sid ?>"<?= in_array($sid, $selected, true) ? ' checked' : '' ?>><span><?= e($scenario['title']) ?><br><span class="hint"><?= e(label($scenario['area'])) ?> · <?= e(label($scenario['difficulty'])) ?></span></span></label>
                     <button type="button" class="btn btn-quiet" data-move-up aria-label="Subir: <?= e($scenario['title']) ?>">Subir</button>
                 </li>
 <?php endforeach ?>
             </ul>
+            <p class="sr-only" role="status" data-sort-status></p>
         </fieldset>
         <div class="row"><button class="btn">Guardar ruta</button><a class="btn btn-secondary" href="<?= e(url($back)) ?>">Cancelar</a></div>
     </form>

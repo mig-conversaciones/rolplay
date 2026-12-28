@@ -111,10 +111,12 @@ async function render(state) {
       message.replaceChildren(busy('Guardando tu decisión…'));
       try {
         const next = await post(`${data.sessionUrl}${state.session_id}/decisions`, { step: state.step.number, option: choice.value });
-        message.replaceChildren(outcome(next.feedback, next.achievements));
+        const result = outcome(next.feedback, next.achievements);
+        message.replaceChildren();
+        message.after(result);
         const forward = el('button', { type: 'button', class: 'btn', onclick: () => render(next) }, next.completed ? 'Ver resultados' : 'Continuar', icon('next'));
         actions.replaceChildren(forward);
-        forward.focus();
+        result.focus();
       } catch (error) {
         if (error.status === 409) {
           message.replaceChildren(failure(error));

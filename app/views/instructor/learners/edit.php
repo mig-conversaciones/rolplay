@@ -5,7 +5,7 @@ $data = [...$learner, ...($old ?? [])];
 ?>
 <div class="mx-auto max-w-2xl stack">
     <a class="back" href="<?= e(url('/instructor/aprendices')) ?>"><?= icon('back') ?>Aprendices</a>
-    <h1>Editar a <?= e($learner['name']) ?></h1>
+    <h1><?= icon('graduation', 'h1-icon') ?>Editar a <?= e($learner['name']) ?></h1>
     <form class="card form" method="post" action="<?= e(url('/instructor/aprendices/' . (int) $learner['id'])) ?>" autocomplete="off" data-once>
         <?= csrf_field() ?>
         <?= field('name', 'Nombre completo', ['value' => $data['name'], 'errors' => $errors, 'attrs' => ['required' => true, 'minlength' => 3, 'maxlength' => 100]]) ?>

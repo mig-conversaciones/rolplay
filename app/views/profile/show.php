@@ -52,7 +52,7 @@ $recent = array_slice(array_filter($achievements, static fn(array $a): bool => (
 <?php if (!$group['is_dynamic'] && $count > 1): ?>
                         <a class="btn btn-quiet" href="<?= e(url('/profile/scenarios/' . (int) $group['scenario_id'] . '/history')) ?>" aria-label="Ver intentos: <?= e($group['title']) ?>">Intentos</a>
 <?php elseif ($count === 1): ?>
-                        <?= action_button('/sessions/' . (int) $last['id'] . '/delete', 'Eliminar', 'trash', 'Se eliminará este intento de «' . $group['title'] . '». No se puede deshacer.', 'btn-quiet btn-danger') ?>
+                        <?= action_button('/sessions/' . (int) $last['id'] . '/delete', 'Eliminar', 'trash', 'Se eliminará este intento de «' . $group['title'] . '». No se puede deshacer.', 'btn-quiet btn-danger', about: $group['title']) ?>
 <?php endif ?>
                     </div>
                 </li>

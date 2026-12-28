@@ -17,7 +17,7 @@ $tones = ['good' => 'good', 'neutral' => 'warn', 'bad' => 'bad'];
 <div class="mx-auto max-w-4xl stack">
     <div class="page-head">
         <div>
-            <h1>Tus resultados</h1>
+            <h1><?= icon('flag', 'h1-icon') ?>Tus resultados</h1>
             <p><?= e($session['scenario_title'] ?? 'Simulación dinámica') ?></p>
         </div>
         <button type="button" class="btn btn-secondary no-print" data-print><?= icon('print') ?>Imprimir</button>

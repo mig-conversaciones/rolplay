@@ -50,11 +50,16 @@ final class Database
             Env::get('DB_DATABASE', 'rolplay_edu'),
         );
 
-        $connection = new PDO($dsn, Env::get('DB_USERNAME'), Env::get('DB_PASSWORD'), [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false,
-        ]);
+        try {
+            $connection = new PDO($dsn, Env::get('DB_USERNAME'), Env::get('DB_PASSWORD'), [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_EMULATE_PREPARES => false,
+            ]);
+        } catch (\PDOException $error) {
+            error_log('Sin conexión a la base de datos: ' . $error->getMessage());
+            throw new HttpException(503, 'La plataforma no está disponible en este momento. Si la administras, revisa los datos de conexión en el archivo .env.', $error);
+        }
         // Las fechas guardadas por MySQL y las que muestra PHP usan la misma zona.
         $connection->exec("SET time_zone = '" . date('P') . "'");
 

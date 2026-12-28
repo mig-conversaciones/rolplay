@@ -2,7 +2,7 @@
 /** @var list<array<string, mixed>> $scenarios */
 ?>
 <div class="stack">
-    <div class="page-head"><div><h1>Escenarios</h1><p>Oculta los que no quieras mostrar a los aprendices. Para crear uno, abre un programa.</p></div></div>
+    <div class="page-head"><div><h1><?= icon('clipboard', 'h1-icon') ?>Escenarios</h1><p>Oculta los que no quieras mostrar a los aprendices. Para crear uno, abre un programa.</p></div></div>
     <section class="card table-wrap" aria-label="Escenarios">
         <table class="table">
             <caption class="sr-only">Escenarios</caption>
@@ -15,8 +15,8 @@
                     <td data-label="Dificultad"><?= e(label($scenario['difficulty'])) ?></td>
                     <td data-label="Estado"><span><?= $active ? badge('Activo', 'good') : badge('Oculto') ?></span></td>
                     <td><div class="actions">
-                        <?= action_button("/admin/scenarios/{$id}/toggle", $active ? 'Ocultar' : 'Mostrar', $active ? 'eye-off' : 'eye') ?>
-                        <?= action_button("/scenarios/{$id}/delete", 'Eliminar', 'trash', 'Se eliminará «' . $scenario['title'] . '» y dejará de aparecer en las rutas. No se puede deshacer.', 'btn-quiet btn-danger') ?>
+                        <?= action_button("/admin/scenarios/{$id}/toggle", $active ? 'Ocultar' : 'Mostrar', $active ? 'eye-off' : 'eye', about: $scenario['title']) ?>
+                        <?= action_button("/scenarios/{$id}/delete", 'Eliminar', 'trash', 'Se eliminará «' . $scenario['title'] . '» y dejará de aparecer en las rutas. No se puede deshacer.', 'btn-quiet btn-danger', about: $scenario['title']) ?>
                     </div></td>
                 </tr>
 <?php endforeach ?>

@@ -35,15 +35,16 @@ export const notice = (text, type = 'error') => el(
 
 export const pageData = () => JSON.parse(document.getElementById('datos').textContent);
 
-/** Consecuencia de una decisión: qué pasó, por qué y qué funcionaba mejor. */
+/** Consecuencia de una decisión: qué pasó, por qué y qué funcionaba mejor. Recibe el foco para que se lea completa. */
 export function outcome(feedback, achievements = []) {
   const icons = { good: 'check', neutral: 'info', bad: 'alert' };
   return el(
     'div',
-    { class: `outcome is-${feedback.type}` },
-    el('p', { class: 'outcome-title' }, icon(icons[feedback.type] ?? 'info'), `Decisión: ${feedback.label.toLowerCase()}`),
-    el('p', {}, feedback.text),
-    feedback.better && el('p', {}, el('strong', {}, 'Funcionaba mejor: '), feedback.better),
+    { class: `outcome is-${feedback.type}`, role: 'group', tabindex: '-1', 'aria-labelledby': 'consecuencia-titulo', 'aria-describedby': 'consecuencia-texto' },
+    el('p', { class: 'outcome-title', id: 'consecuencia-titulo' }, icon(icons[feedback.type] ?? 'info'), `Decisión: ${feedback.label.toLowerCase()}`),
+    el('div', { class: 'stack gap-2', id: 'consecuencia-texto' },
+      el('p', {}, feedback.text),
+      feedback.better && el('p', {}, el('strong', {}, 'Funcionaba mejor: '), feedback.better)),
     ...achievements.map((a) => el('p', { class: 'row' }, icon('trophy'), `Nuevo logro: ${a.name} (${a.points} puntos)`)),
   );
 }

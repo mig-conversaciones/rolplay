@@ -39,14 +39,16 @@ form.addEventListener('submit', async (event) => {
 
   try {
     const result = await post(data.stageUrl, { stage: data.stage, option: choice.value, generated: generated && JSON.stringify(generated) });
-    message.replaceChildren(outcome(result.feedback, result.achievements));
+    const consequence = outcome(result.feedback, result.achievements);
+    message.replaceChildren();
+    message.after(consequence);
     const forward = el('button', {
       type: 'button',
       class: 'btn',
       onclick: () => (result.completed ? window.location.assign(data.resultsUrl) : window.location.reload()),
     }, result.completed ? 'Ver resultados' : 'Continuar', icon('next'));
     confirm.replaceWith(forward);
-    forward.focus();
+    consequence.focus();
   } catch (error) {
     message.replaceChildren(notice(error.message));
     if (error.status === 409) {

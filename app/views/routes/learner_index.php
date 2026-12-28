@@ -2,7 +2,7 @@
 /** @var list<array<string, mixed>> $routes */
 ?>
 <div class="stack">
-    <div class="page-head"><div><h1>Mis rutas</h1><p>Los escenarios que tu instructor preparó para tu ficha.</p></div></div>
+    <div class="page-head"><div><h1><?= icon('route', 'h1-icon') ?>Mis rutas</h1><p>Los escenarios que tu instructor preparó para tu ficha.</p></div></div>
 <?php if ($routes === []): ?>
     <div class="card empty"><?= icon('route') ?><p>No tienes rutas vigentes. Mientras tanto, puedes practicar con cualquier escenario.</p><a class="btn" href="<?= e(url('/scenarios')) ?>">Ver escenarios</a></div>
 <?php else: ?>

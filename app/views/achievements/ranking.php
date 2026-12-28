@@ -10,7 +10,7 @@
 $unit = $type === 'general' ? 'Puntos' : 'Promedio sobre 100';
 ?>
 <div class="mx-auto max-w-4xl stack">
-    <div class="page-head"><div><h1>Ranking</h1><p><?= $position === null ? 'Termina una simulación para aparecer aquí.' : "Estás en el puesto {$position}." ?></p></div></div>
+    <div class="page-head"><div><h1><?= icon('medal', 'h1-icon') ?>Ranking</h1><p><?= $position === null ? 'Termina una simulación para aparecer aquí.' : "Estás en el puesto {$position}." ?></p></div></div>
     <div class="card stack">
         <div class="flex flex-wrap items-end justify-between gap-4">
             <nav aria-label="Tipo de ranking"><ul class="flex flex-wrap gap-1">

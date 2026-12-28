@@ -103,4 +103,6 @@ document.querySelector('[data-sortable]')?.addEventListener('click', (event) => 
   if (!item?.previousElementSibling) return;
   item.previousElementSibling.before(item);
   button.focus();
+  const status = document.querySelector('[data-sort-status]');
+  if (status) status.textContent = `${item.dataset.title}: posición ${[...item.parentElement.children].indexOf(item) + 1} de ${item.parentElement.children.length}.`;
 });

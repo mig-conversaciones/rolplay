@@ -25,7 +25,7 @@ const ICONS = {
   alert: 'triangle-alert', info: 'info', plus: 'plus', pencil: 'pencil', trash: 'trash-2', download: 'download', upload: 'upload',
   back: 'arrow-left', next: 'arrow-right', play: 'play', retry: 'rotate-ccw', search: 'search', sparkles: 'sparkles',
   shield: 'shield-check', offline: 'wifi-off', file: 'file-text', key: 'key-round', database: 'database', error: 'circle-x',
-  globe: 'globe', print: 'printer', lock: 'lock',
+  globe: 'globe', print: 'printer', lock: 'lock', brain: 'brain', robot: 'bot', wifi: 'wifi', home: 'house', mail: 'mail', login: 'log-in',
 };
 
 const sprite = Object.entries(ICONS).map(([name, source]) => {

@@ -10,7 +10,7 @@ $isSelf = !$isNew && (int) $targetUser['id'] === $user['id'];
 ?>
 <div class="mx-auto max-w-2xl stack">
     <a class="back" href="<?= e(url('/admin/users')) ?>"><?= icon('back') ?>Usuarios</a>
-    <h1><?= $isNew ? 'Crear usuario' : 'Editar a ' . e($targetUser['name']) ?></h1>
+    <h1><?= icon('user', 'h1-icon') ?><?= $isNew ? 'Crear usuario' : 'Editar a ' . e($targetUser['name']) ?></h1>
     <form class="card form" method="post" action="<?= e(url('/admin/users' . ($isNew ? '' : '/' . (int) $targetUser['id']))) ?>" autocomplete="off" data-once>
         <?= csrf_field() ?>
         <?= field('name', 'Nombre completo', ['value' => $data['name'], 'errors' => $errors, 'attrs' => ['required' => true, 'minlength' => 3, 'maxlength' => 100]]) ?>

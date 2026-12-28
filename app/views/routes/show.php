@@ -8,7 +8,7 @@ $id = (int) $route['id'];
 <div class="mx-auto max-w-4xl stack">
     <a class="back" href="<?= e(url('/instructor/routes')) ?>"><?= icon('back') ?>Rutas</a>
     <div class="page-head">
-        <div><h1><?= e($route['name']) ?></h1><p><?= e($route['description']) ?></p></div>
+        <div><h1><?= icon('route', 'h1-icon') ?><?= e($route['name']) ?></h1><p><?= e($route['description']) ?></p></div>
         <a class="btn" href="<?= e(url("/instructor/routes/{$id}/edit")) ?>"><?= icon('pencil') ?>Editar ruta</a>
     </div>
     <dl class="grid-stats">
