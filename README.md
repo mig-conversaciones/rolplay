@@ -1,171 +1,54 @@
 # RolPlay EDU
 
-Plataforma educativa gamificada para el desarrollo de competencias transversales en aprendices del SENA, con simulaciones interactivas y generación de escenarios asistida por IA.
+Práctica de competencias transversales para aprendices del SENA. Tiene tres partes:
 
-## Estado del repositorio
-
-- El repositorio no incluye `.env`.
-- El repositorio no incluye `vendor/`.
-- Después de clonar o descargar el proyecto, cada entorno debe ejecutar `composer install`.
-- `composer.lock` sí se versiona para mantener versiones consistentes de dependencias.
+| Parte | Dirección | Carpeta |
+|---|---|---|
+| Portada | `/` | `landing/` |
+| Plataforma con cuentas | `/online` | `app/`, `public/` |
+| Simulador sin cuenta ni conexión | `/offline` y ZIP descargable | `offline/` |
 
 ## Requisitos
 
-- PHP 8.1 o superior
-- MySQL 5.7 o superior
-- Apache con `mod_rewrite`
-- Composer
-- Extensiones PHP: `pdo`, `pdo_mysql`, `mbstring`, `openssl`, `fileinfo`, `json`
-
-## Estructura principal
-
-```text
-online/
-|-- app/
-|-- config/
-|-- database/
-|-- docs/
-|-- public/
-|-- scripts/
-|-- storage/
-|-- tests/
-|-- .env.example
-|-- .htaccess
-|-- composer.json
-|-- composer.lock
-|-- index.php
-```
+- PHP 8.5 con `pdo_mysql`, `mbstring` y `fileinfo`
+- MySQL 8 o MariaDB
+- Composer, y Node 24 solo para desarrollar
 
 ## Instalación local
 
-1. Clona el repositorio.
-2. Instala dependencias:
-
 ```bash
 composer install
+npm ci
+cp .env.example .env        # completa los datos de la base
 ```
 
-3. Crea el archivo `.env` a partir de `.env.example`.
-4. Configura credenciales de base de datos y claves de Gemini.
-5. Importa la base de datos desde `database/schema.sql`.
-
-## Variables de entorno mínimas
-
-```env
-APP_NAME="RolPlay EDU"
-APP_ENV=production
-APP_DEBUG=false
-APP_URL=https://roleplayedu.com/online
-
-DB_CONNECTION=mysql
-DB_HOST=localhost
-DB_PORT=3306
-DB_DATABASE=tu_base_de_datos
-DB_USERNAME=tu_usuario
-DB_PASSWORD=tu_password
-
-GEMINI_API_KEY=
-GEMINI_API_KEY_ANALYSIS=
-GEMINI_API_KEY_SCENARIO=
-APP_TIMEZONE=America/Bogota
-APP_LOCALE=es_CO
-```
-
-## Base de datos
-
-Importa primero:
-
-```text
-database/schema.sql
-```
-
-Datos públicos opcionales según el entorno:
-
-- `database/seeders/seed_achievements.sql`
-
-Migración disponible:
-
-- `database/migrations/create_system_settings.sql`
-
-## Despliegue en Hostinger compartido
-
-Este proyecto está preparado para publicarse en:
-
-```text
-https://roleplayedu.com/online/
-```
-
-La idea es subir el proyecto completo dentro de `public_html/online/`, no solo la carpeta `public/`.
-
-Estructura esperada:
-
-```text
-public_html/online/
-|-- app/
-|-- config/
-|-- database/
-|-- public/
-|-- storage/
-|-- vendor/
-|-- .env
-|-- .htaccess
-|-- index.php
-```
-
-Notas importantes:
-
-- La URL pública debe ser `https://roleplayedu.com/online`.
-- No uses `https://roleplayedu.com/online/public` como URL base.
-- El archivo raíz `.htaccess` redirige internamente hacia `public/index.php`.
-- `APP_URL` debe quedar en `https://roleplayedu.com/online`.
-
-## Dependencias
-
-Las dependencias PHP se instalan con:
+Prepara la base como explica [database/EJECUTAR_EN_ORDEN.md](database/EJECUTAR_EN_ORDEN.md) y arranca:
 
 ```bash
-composer install --no-dev --optimize-autoloader
+php -S localhost:8085 -t public public/index.php
 ```
 
-Si el servidor no tiene Composer disponible, instala dependencias en otro entorno compatible y sube también la carpeta `vendor/` al hosting. Eso aplica al despliegue, no al repositorio.
+## Desarrollo
 
-## Permisos y carpetas
+| Comando | Qué hace |
+|---|---|
+| `npm run build` | Compila estilos, iconos, portada y simulador offline, y crea su ZIP |
+| `npm test` | Revisa los 24 casos offline: rutas, finales, opciones y archivos |
+| `npm run secrets` | Busca claves y datos personales en lo versionado |
+| `composer test` | Pruebas de PHP. Usa una base aparte, definida en `.env.testing` |
+| `composer analyse` / `composer lint` | Análisis estático y estilo |
 
-Asegúrate de que existan y sean escribibles:
+Los archivos compilados se versionan porque el servidor no tiene Node. Edita siempre las fuentes: `resources/css`, `resources/landing` y `offline/assets/js`.
 
-- `storage/`
-- `public/uploads/`
-- `public/reports/`
+Cada caso offline está en `offline/assets/js/casos/`. La compilación falla si un caso tiene un paso inexistente, un bucle o un final inalcanzable, o si el simulador necesitaría internet.
 
-## Acceso inicial
+## Publicación
 
-El repositorio público no incluye credenciales ni usuarios de prueba reutilizables.
+1. `npm run release` deja en `dist/public_html` exactamente lo que se sube.
+2. Conserva en el servidor `online/.env`, `online/storage/` y `online/public/uploads/`.
+3. Haz una copia de archivos y base antes de publicar, y aplica `php scripts/migrate.php --backfill`.
+4. `php scripts/release_smoke_check.php https://dominio` comprueba el resultado.
 
-Si el entorno necesita un administrador inicial, créalo directamente en la base de datos o mediante una rutina privada del equipo y usa una contraseña segura desde el primer despliegue.
+## Seguridad
 
-## Comandos útiles
-
-Instalar dependencias:
-
-```bash
-composer install
-```
-
-Instalar solo dependencias de producción:
-
-```bash
-composer install --no-dev --optimize-autoloader
-```
-
-Chequeo básico de release:
-
-```bash
-composer smoke:release
-```
-
-## Notas
-
-- `vendor/` no se sube al repositorio.
-- `.env` no se sube al repositorio.
-- `composer.lock` sí se sube al repositorio.
-- La documentación histórica o de apoyo está en `docs/`.
+No subas `.env`, copias de bases reales ni datos de aprendices. La IA de Puter se ejecuta en el navegador, con la cuenta de cada persona; la plataforma funciona también sin ella.

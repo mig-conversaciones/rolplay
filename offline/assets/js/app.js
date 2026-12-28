@@ -248,7 +248,7 @@
       return el('div', {},
         el('dt', {}, medida[1]),
         el('dd', {}, String(valor), delta !== 0 && el('span', { class: delta * medida[2] > 0 ? 'delta is-up' : 'delta is-down' }, (delta > 0 ? '+' : '−') + Math.abs(delta))),
-        medidor(valor, bueno < 35 ? 'is-bad' : bueno < 55 ? 'is-warn' : '', medida[1] + ': ' + valor + ' de 100'));
+        el('dd', { class: 'gauge-bar' }, medidor(valor, bueno < 35 ? 'is-bad' : bueno < 55 ? 'is-warn' : '', medida[1] + ': ' + valor + ' de 100')));
     }));
   }
 

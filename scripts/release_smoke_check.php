@@ -2,127 +2,76 @@
 
 declare(strict_types=1);
 
-$root = dirname(__DIR__);
-$errors = [];
-$warnings = [];
+/**
+ * Comprueba desde fuera un sitio ya publicado.
+ *
+ *   php scripts/release_smoke_check.php https://roleplayedu.com
+ *   SMOKE_AUTH=usuario:clave php scripts/release_smoke_check.php https://staging.roleplayedu.com
+ */
 
-$requiredDeployIgnoreEntries = [
-    'docs/',
-    'tests/',
-    'landing/',
-    'database/seeders/',
-    'vendor/**/.git/',
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
+$base = rtrim($_SERVER['argv'][1] ?? '', '/');
+if (!preg_match('#^https?://[^/]+$#', $base)) {
+    fwrite(STDERR, "Uso: php scripts/release_smoke_check.php https://dominio\n");
+    exit(2);
+}
+
+/** @var array<string, array{list<int>, string}> $checks ruta => estados admitidos y texto que debe aparecer */
+$checks = [
+    '/' => [[200], 'RolPlay EDU'],
+    '/manual_app.html' => [[200], 'Manual'],
+    '/assets/offline.zip' => [[200], "PK\x03\x04"],
+    '/offline/' => [[200], 'Simulador offline'],
+    '/offline/assets/js/motor.js' => [[200], ''],
+    '/online/login' => [[200], 'name="email"'],
+    '/online/register' => [[200], 'name="email"'],
+    '/online/assets/css/app.css' => [[200], ''],
+    '/online/scenarios' => [[302, 303], ''],
+    '/online/admin' => [[302, 303], ''],
+    '/online/no-existe' => [[404], ''],
 ];
-
-$deployIgnorePath = $root . '/.deployignore';
-if (!is_file($deployIgnorePath)) {
-    $errors[] = '.deployignore no existe.';
-} else {
-    $deployIgnore = (string) file_get_contents($deployIgnorePath);
-    foreach ($requiredDeployIgnoreEntries as $entry) {
-        if (!str_contains($deployIgnore, $entry)) {
-            $errors[] = ".deployignore no incluye '{$entry}'.";
-        }
-    }
-}
-
-foreach (['/public/uploads/.htaccess', '/public/reports/.htaccess'] as $relativePath) {
-    $path = $root . $relativePath;
-    if (!is_file($path)) {
-        $errors[] = "{$relativePath} no existe.";
-        continue;
-    }
-
-    $contents = (string) file_get_contents($path);
-    if (!str_contains($contents, 'Require all denied') && !str_contains($contents, 'Deny from all')) {
-        $errors[] = "{$relativePath} no bloquea acceso directo.";
-    }
-}
-
-$vendorGitDirs = [];
-if (is_dir($root . '/vendor')) {
-    $iterator = new RecursiveIteratorIterator(
-        new RecursiveDirectoryIterator($root . '/vendor', FilesystemIterator::SKIP_DOTS),
-        RecursiveIteratorIterator::SELF_FIRST
-    );
-
-    foreach ($iterator as $item) {
-        if ($item->isDir() && $item->getFilename() === '.git') {
-            $vendorGitDirs[] = $item->getPathname();
-            if (count($vendorGitDirs) >= 5) {
-                break;
-            }
-        }
-    }
-}
-
-if ($vendorGitDirs !== []) {
-    $warnings[] = 'Se detectaron directorios .git dentro de vendor/. Conviene purgarlos antes del release.';
-}
-
-foreach ([
-    '/public/uploads/programs' => 'PDFs de programas expuestos en public/uploads/programs',
-    '/public/reports' => 'Reportes temporales expuestos en public/reports',
-] as $relativePath => $message) {
-    $path = $root . $relativePath;
-    if (!is_dir($path)) {
-        continue;
-    }
-
-    $files = array_values(array_filter(scandir($path) ?: [], static function (string $entry): bool {
-        return $entry !== '.' && $entry !== '..' && $entry !== '.htaccess' && $entry !== '.gitkeep';
-    }));
-
-    if ($files !== []) {
-        $warnings[] = $message . ': ' . count($files) . ' archivo(s).';
-    }
-}
-
-$secretPatterns = [
-    'AIzaSy' => 'Posible API key de Google/Gemini',
-    'sk-' => 'Posible API key secreta',
+$private = [
+    '.env', '.env.example', '.htaccess', 'composer.json', 'composer.lock', 'README.md', 'ACCESOS_SISTEMA.md', 'phpunit.xml',
+    'app/bootstrap.php', 'config/', 'database/schema.sql', 'database/rolplay_edu.sql', 'docs/', 'scripts/migrate.php', 'storage/logs/',
+    'storage/.htpasswd', 'tests/', 'vendor/autoload.php', 'public/uploads/programs/', 'public/reports/',
 ];
+foreach ($private as $path) {
+    $checks['/online/' . $path] = [[403, 404], ''];
+}
 
-$scanDirectories = ['app', 'config', 'public', 'docs'];
-foreach ($scanDirectories as $directory) {
-    $path = $root . '/' . $directory;
-    if (!is_dir($path)) {
-        continue;
+$multi = curl_multi_init();
+$handles = [];
+foreach (array_keys($checks) as $path) {
+    $handle = curl_init($base . $path);
+    curl_setopt_array($handle, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_HEADER => true]);
+    if (($auth = getenv('SMOKE_AUTH')) !== false) {
+        curl_setopt($handle, CURLOPT_USERPWD, $auth);
     }
-
-    $iterator = new RecursiveIteratorIterator(
-        new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS)
-    );
-
-    foreach ($iterator as $file) {
-        if (!$file->isFile()) {
-            continue;
-        }
-
-        $content = @file_get_contents($file->getPathname());
-        if (!is_string($content) || $content === '') {
-            continue;
-        }
-
-        foreach ($secretPatterns as $pattern => $label) {
-            if (str_contains($content, $pattern)) {
-                $warnings[] = "{$label} detectada en " . str_replace($root . DIRECTORY_SEPARATOR, '', $file->getPathname());
-            }
-        }
-    }
+    curl_multi_add_handle($multi, $handle);
+    $handles[$path] = $handle;
 }
+do {
+    curl_multi_exec($multi, $running);
+    curl_multi_select($multi);
+} while ($running > 0);
 
-if ($errors === [] && $warnings === []) {
-    fwrite(STDOUT, "OK: release smoke check sin hallazgos.\n");
-    exit(0);
+$failed = 0;
+foreach ($handles as $path => $handle) {
+    [$statuses, $text] = $checks[$path];
+    $status = curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+    $body = (string) curl_multi_getcontent($handle);
+    $problem = match (true) {
+        !in_array($status, $statuses, true) => "estado {$status}, se esperaba " . implode(' o ', $statuses),
+        $text !== '' && !str_contains($body, $text) => 'falta el contenido esperado',
+        $path === '/online/login' && stripos($body, 'content-security-policy: default-src') === false => 'falta la política de seguridad',
+        default => null,
+    };
+    $failed += $problem === null ? 0 : 1;
+    echo $problem === null ? "bien   {$path}\n" : "FALLA  {$path}: {$problem}\n";
 }
-
-foreach ($warnings as $warning) {
-    fwrite(STDOUT, "WARN: {$warning}\n");
-}
-
-foreach ($errors as $error) {
-    fwrite(STDERR, "ERROR: {$error}\n");
-}
-
-exit($errors === [] ? 0 : 1);
+echo $failed === 0 ? "Todo correcto\n" : "{$failed} fallos\n";
+exit($failed === 0 ? 0 : 1);

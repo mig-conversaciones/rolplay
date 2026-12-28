@@ -31,7 +31,7 @@
                     <td data-label="Registro"><?= e(format_date($learner['created_at'])) ?></td>
                     <td><div class="actions">
                         <a class="btn btn-quiet" href="<?= e(url("/instructor/aprendices/{$id}/edit")) ?>" aria-label="Editar a <?= e($learner['name']) ?>"><?= icon('pencil') ?>Editar</a>
-                        <a class="btn btn-quiet" href="<?= e(url("/instructor/reports/individual/{$id}")) ?>" aria-label="Descargar informe de <?= e($learner['name']) ?>"><?= icon('download') ?>PDF</a>
+                        <a class="btn btn-quiet" href="<?= e(url("/instructor/reports/individual/{$id}")) ?>" aria-label="PDF: informe de <?= e($learner['name']) ?>"><?= icon('download') ?>PDF</a>
                     </div></td>
                 </tr>
 <?php endforeach ?>

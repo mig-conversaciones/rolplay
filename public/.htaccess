@@ -2,6 +2,8 @@ Options -Indexes
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    # Archivos de versiones anteriores: solo los entrega la aplicación, a quien tiene permiso.
+    RewriteRule ^(uploads|reports)/ - [F,L]
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ index.php [L]
 </IfModule>

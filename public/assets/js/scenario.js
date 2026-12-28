@@ -6,6 +6,7 @@ const data = pageData();
 const intro = document.getElementById('intro');
 const game = document.getElementById('juego');
 const startButton = document.getElementById('empezar');
+const title = intro.querySelector('h1').textContent;
 let useAi = false;
 
 const show = (...nodes) => game.replaceChildren(...nodes);
@@ -13,9 +14,14 @@ const show = (...nodes) => game.replaceChildren(...nodes);
 function header(state, answered = state.answered) {
   return el(
     'div',
-    { class: 'flex items-center gap-3' },
-    el('progress', { class: 'meter', max: state.total, value: answered, 'aria-label': 'Avance' }),
-    el('span', { class: 'hint whitespace-nowrap' }, `Decisión ${Math.min(answered + 1, state.total)} de ${state.total}`),
+    { class: 'stack' },
+    el('h1', { class: 'text-xl' }, title),
+    el(
+      'div',
+      { class: 'flex items-center gap-3' },
+      el('progress', { class: 'meter', max: state.total, value: answered, 'aria-label': 'Avance' }),
+      el('span', { class: 'hint whitespace-nowrap' }, `Decisión ${Math.min(answered + 1, state.total)} de ${state.total}`),
+    ),
   );
 }
 

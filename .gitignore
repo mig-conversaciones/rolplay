@@ -83,3 +83,6 @@ composer.phar
 
 # Herramientas de desarrollo locales
 .claude/
+
+# Paquete de publicación
+/dist/

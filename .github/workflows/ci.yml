@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  php:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_DATABASE: rolplay_test
+        ports: ["3306:3306"]
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: mbstring, pdo_mysql, fileinfo
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - run: composer audit
+      - run: composer lint
+      - run: composer analyse -- --no-progress --memory-limit=1G
+      - run: |
+          cp .env.testing.example .env.testing
+          mysql -h127.0.0.1 -uroot rolplay_test < database/schema.sql
+      - run: composer test
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run secrets
+      - run: npm run build
+      - run: npm test
+      - name: Los archivos compilados están al día
+        run: git diff --exit-code --stat -- . ':!landing/assets/offline.zip'

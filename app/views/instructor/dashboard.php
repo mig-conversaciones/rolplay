@@ -52,7 +52,7 @@
                     <td data-label="Promedio" class="num"><?= percent($learner['average_score']) ?></td>
                     <td data-label="Mejor" class="num"><?= percent($learner['best_score']) ?></td>
                     <td data-label="Logros" class="num"><?= (int) $learner['achievements_count'] ?></td>
-                    <td><div class="actions"><a class="btn btn-quiet" href="<?= e(url('/instructor/reports/individual/' . (int) $learner['user_id'])) ?>" aria-label="Descargar informe de <?= e($learner['name']) ?>"><?= icon('download') ?>PDF</a></div></td>
+                    <td><div class="actions"><a class="btn btn-quiet" href="<?= e(url('/instructor/reports/individual/' . (int) $learner['user_id'])) ?>" aria-label="PDF: informe de <?= e($learner['name']) ?>"><?= icon('download') ?>PDF</a></div></td>
                 </tr>
 <?php endforeach ?>
             </tbody>

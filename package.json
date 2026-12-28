@@ -6,7 +6,9 @@
   "scripts": {
     "build": "node scripts/build-offline.mjs && node scripts/build-assets.mjs",
     "watch": "tailwindcss -i resources/css/app.css -o public/assets/css/app.css --watch",
-    "test": "node --test tests/offline/*.test.mjs"
+    "test": "node --test tests/offline/*.test.mjs",
+    "secrets": "node scripts/check-secrets.mjs",
+    "release": "npm run build && node scripts/build-release.mjs"
   },
   "devDependencies": {
     "@fontsource-variable/outfit": "^6.0.0",
