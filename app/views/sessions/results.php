@@ -75,11 +75,15 @@ $tones = ['good' => 'good', 'neutral' => 'warn', 'bad' => 'bad'];
     </section>
 
     <div class="row no-print">
-<?php if ($isDynamic && (int) ($session['program_id'] ?? 0) > 0): ?>
+<?php if ($session['expedition_id'] !== null): ?>
+        <a class="btn" href="<?= e(url('/expeditions/' . (int) $session['expedition_id'])) ?>"><?= icon('compass') ?>Volver al mapa</a>
+<?php elseif ($isDynamic && (int) ($session['program_id'] ?? 0) > 0): ?>
         <?= action_button('/learner/programs/' . (int) $session['program_id'] . '/start-dynamic', 'Intentar de nuevo', 'retry', '', '') ?>
 <?php elseif ((int) ($session['scenario_id'] ?? 0) > 0): ?>
         <a class="btn" href="<?= e(url('/scenarios/' . (int) $session['scenario_id'])) ?>"><?= icon('retry') ?>Intentar de nuevo</a>
 <?php endif ?>
+<?php if ($session['expedition_id'] === null): ?>
         <a class="btn btn-secondary" href="<?= e(url('/scenarios')) ?>">Elegir otro escenario</a>
+<?php endif ?>
     </div>
 </div>

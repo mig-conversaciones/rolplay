@@ -8,7 +8,7 @@ use App\Core\Model;
 
 final class Route extends Model
 {
-    private const string SELECT = 'SELECT id, name, description, instructor_id, scenarios_json, assigned_groups, start_date, end_date, active, created_at FROM routes';
+    private const string SELECT = 'SELECT id, name, description, instructor_id, mode, scenarios_json, assigned_groups, start_date, end_date, active, created_at FROM routes';
 
     /** @return list<array<string, mixed>> */
     public function listAll(): array
@@ -30,12 +30,12 @@ final class Route extends Model
         return $row === null ? null : self::hydrate($row);
     }
 
-    /** @return array<string, mixed>|null */
-    public function findByIdForInstructor(int $id, int $instructorId): ?array
+    /** @return array<string, mixed>|null Administración gestiona todas las rutas; cada instructor, las suyas */
+    public function findManageable(int $id, int $userId, string $role): ?array
     {
         $route = $this->findById($id);
 
-        return $route !== null && (int) $route['instructor_id'] === $instructorId ? $route : null;
+        return $route !== null && ($role === 'admin' || (int) $route['instructor_id'] === $userId) ? $route : null;
     }
 
     /**
@@ -57,8 +57,8 @@ final class Route extends Model
     public function create(array $data): int
     {
         $this->query(
-            'INSERT INTO routes (name, description, instructor_id, scenarios_json, assigned_groups, start_date, end_date, active)
-             VALUES (:name, :description, :instructor_id, :scenarios_json, :assigned_groups, :start_date, :end_date, 1)',
+            'INSERT INTO routes (name, description, instructor_id, mode, scenarios_json, assigned_groups, start_date, end_date, active)
+             VALUES (:name, :description, :instructor_id, :mode, :scenarios_json, :assigned_groups, :start_date, :end_date, 1)',
             [...self::values($data), 'instructor_id' => (int) $data['instructor_id']],
         );
 
@@ -69,7 +69,7 @@ final class Route extends Model
     public function update(int $id, array $data): void
     {
         $this->query(
-            'UPDATE routes SET name = :name, description = :description, scenarios_json = :scenarios_json,
+            'UPDATE routes SET name = :name, description = :description, mode = :mode, scenarios_json = :scenarios_json,
                     assigned_groups = :assigned_groups, start_date = :start_date, end_date = :end_date
              WHERE id = :id',
             [...self::values($data), 'id' => $id],
@@ -95,6 +95,7 @@ final class Route extends Model
         return [
             'name' => $data['name'],
             'description' => $data['description'] !== '' ? $data['description'] : null,
+            'mode' => $data['mode'] ?? 'lista',
             'scenarios_json' => json_encode($data['scenario_ids'], JSON_THROW_ON_ERROR),
             'assigned_groups' => json_encode($data['groups'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
             'start_date' => $data['start_date'] !== '' ? $data['start_date'] : null,

@@ -9,6 +9,7 @@ use App\Core\Request;
 use App\Core\UserMessageException;
 use App\Models\Achievement;
 use App\Models\Decision;
+use App\Models\Expedition;
 use App\Models\GameSession;
 use App\Services\DynamicSessionFlowService;
 use App\Services\PuterSettings;
@@ -70,7 +71,11 @@ final class SessionController extends Controller
 
         if ($session['status'] !== 'completed') {
             $this->redirectWithFlash(
-                $isDynamic ? "/sessions/{$id}/play" : '/scenarios/' . (int) $session['scenario_id'],
+                match (true) {
+                    $isDynamic => "/sessions/{$id}/play",
+                    $session['expedition_id'] !== null => '/expeditions/' . (int) $session['expedition_id'],
+                    default => '/scenarios/' . (int) $session['scenario_id'],
+                },
                 'warning',
                 'Termina la simulación para ver tus resultados.',
             );
@@ -96,6 +101,9 @@ final class SessionController extends Controller
         $sessions = new GameSession();
         $userId = $this->user()['id'];
         $session = $sessions->findByIdForUser((int) $id, $userId) ?? $this->notFound('No encontramos esta simulación.');
+        if ($session['expedition_id'] !== null && ((new Expedition())->findForUser((int) $session['expedition_id'], $userId)['status'] ?? '') === 'active') {
+            $this->redirectWithFlash('/expeditions/' . (int) $session['expedition_id'], 'error', 'Esta simulación es parte de tu expedición en curso. Podrás eliminarla cuando la expedición termine.');
+        }
         $sessions->deleteForUser((int) $id, $userId);
 
         $target = Request::post('return_to') === 'history' && $session['scenario_id'] !== null

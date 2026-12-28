@@ -120,6 +120,9 @@ final class AdminController extends Controller
         $scenarios = new Scenario();
         $scenario = $scenarios->findById((int) $id) ?? $this->notFound('Este escenario ya no existe.');
         $active = !(bool) $scenario['is_active'];
+        if ($active && $scenario['approved_at'] === null) {
+            $this->redirectWithFlash("/scenarios/{$id}/review", 'warning', 'Este caso es un borrador. Léelo y apruébalo para mostrarlo.');
+        }
         $scenarios->updateStatus((int) $id, $active);
         $this->redirectWithFlash('/admin/scenarios', 'success', $active ? 'El escenario quedó activo.' : 'El escenario quedó oculto para los aprendices.');
     }

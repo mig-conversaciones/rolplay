@@ -7,9 +7,14 @@ namespace App\Controllers;
 use App\Core\Controller;
 use App\Core\Request;
 use App\Core\Validator;
+use App\Models\Expedition;
 use App\Models\GameSession;
+use App\Models\PlayerProfile;
 use App\Models\Route;
 use App\Models\Scenario;
+use App\Services\ExpeditionRules;
+use App\Services\ExpeditionService;
+use App\Services\SkillTree;
 
 final class RouteController extends Controller
 {
@@ -32,7 +37,7 @@ final class RouteController extends Controller
     public function show(string $id): void
     {
         $route = $this->manageable((int) $id);
-        $this->view('routes/show', ['title' => $route['name'], 'route' => $route, 'scenarios' => $this->scenarios($route['scenario_ids'])]);
+        $this->view('routes/show', ['title' => $route['name'], 'route' => $route, 'scenarios' => $this->scenarios($route['scenario_ids']), 'expeditions' => ExpeditionService::enabled()]);
     }
 
     public function create(): void
@@ -60,8 +65,8 @@ final class RouteController extends Controller
 
     public function update(string $id): void
     {
-        $this->manageable((int) $id);
-        [$data, $errors] = $this->input();
+        $route = $this->manageable((int) $id);
+        [$data, $errors] = $this->input($route['scenario_ids']);
         if ($errors !== []) {
             $this->form((int) $id, $data, $errors);
             return;
@@ -80,7 +85,7 @@ final class RouteController extends Controller
             'completed' => count(array_intersect($route['scenario_ids'], $completed)),
         ], $this->routes->listForLearnerByFicha($user['ficha']));
 
-        $this->view('routes/learner_index', ['title' => 'Mis rutas', 'routes' => $routes]);
+        $this->view('routes/learner_index', ['title' => 'Mis rutas', 'routes' => $routes, 'expeditions' => ExpeditionService::enabled()]);
     }
 
     public function learnerShow(string $id): void
@@ -89,11 +94,27 @@ final class RouteController extends Controller
         $available = array_column($this->routes->listForLearnerByFicha($user['ficha']), null, 'id');
         $route = $available[(int) $id] ?? $this->notFound('Esta ruta no está disponible para tu ficha.');
 
+        $scenarios = $this->scenarios($route['scenario_ids'], onlyActive: true);
+        if ($route['mode'] === 'expedicion' && ExpeditionService::enabled()) {
+            $expeditions = new Expedition();
+            $this->view('expeditions/start', [
+                'title' => $route['name'],
+                'route' => $route,
+                'scenarioCount' => count($scenarios),
+                'activeId' => $expeditions->findActiveId($user['id'], (int) $id),
+                'finished' => $expeditions->finishedByRoute($user['id'], (int) $id),
+                'hasAvatar' => (new PlayerProfile())->avatar($user['id']) !== null,
+                'ready' => (new SkillTree())->ready($user['id']),
+            ], 'game');
+            return;
+        }
+
         $this->view('routes/learner_show', [
             'title' => $route['name'],
             'route' => $route,
-            'scenarios' => $this->scenarios($route['scenario_ids'], onlyActive: true),
+            'scenarios' => $scenarios,
             'completedIds' => (new GameSession())->completedScenarioIdsByUser($user['id']),
+            'activeExpedition' => $route['mode'] === 'expedicion' ? (new Expedition())->findActiveId($user['id'], (int) $id) : null,
         ]);
     }
 
@@ -101,9 +122,8 @@ final class RouteController extends Controller
     private function manageable(int $id): array
     {
         $user = $this->user();
-        $route = $user['role'] === 'admin' ? $this->routes->findById($id) : $this->routes->findByIdForInstructor($id, $user['id']);
 
-        return $route ?? $this->notFound('No encontramos esta ruta.');
+        return $this->routes->findManageable($id, $user['id'], $user['role']) ?? $this->notFound('No encontramos esta ruta.');
     }
 
     /**
@@ -120,14 +140,18 @@ final class RouteController extends Controller
         return $onlyActive ? array_values(array_filter($ordered, static fn(array $s): bool => (bool) $s['is_active'])) : $ordered;
     }
 
-    /** @return array{0: array{name: string, description: string, scenario_ids: list<int>, groups: list<string>, start_date: string, end_date: string}, 1: array<string, list<string>>} */
-    private function input(): array
+    /**
+     * @param list<int> $current Escenarios que la ruta ya tenía: se conservan aunque estén ocultos
+     * @return array{0: array{name: string, description: string, mode: string, scenario_ids: list<int>, groups: list<string>, start_date: string, end_date: string}, 1: array<string, list<string>>}
+     */
+    private function input(array $current = []): array
     {
         $ids = is_array($_POST['scenario_ids'] ?? null) ? array_filter($_POST['scenario_ids'], is_string(...)) : [];
         $ids = array_values(array_unique(array_filter(array_map(intval(...), $ids), static fn(int $id): bool => $id > 0)));
         $data = [
             'name' => Request::post('name'),
             'description' => Request::postMultiline('description'),
+            'mode' => Request::post('mode') === 'expedicion' ? 'expedicion' : 'lista',
             'scenario_ids' => $ids,
             'groups' => array_values(array_unique(preg_split('/[\s,;]+/', Request::postMultiline('groups'), -1, PREG_SPLIT_NO_EMPTY) ?: [])),
             'start_date' => Request::post('start_date'),
@@ -135,8 +159,14 @@ final class RouteController extends Controller
         ];
 
         $errors = Validator::validate($data, ['name' => 'required|min:4|max:255', 'description' => 'max:2000']);
-        if ($ids === [] || count((new Scenario())->findSummariesByIds($ids)) !== count($ids)) {
+        $found = (new Scenario())->findSummariesByIds($ids);
+        $active = count(array_filter($found, static fn(array $s): bool => (bool) $s['is_active']));
+        if ($ids === [] || count($found) !== count($ids)) {
             $errors['scenario_ids'][] = 'Elige al menos un escenario.';
+        } elseif (array_filter($found, static fn(array $s): bool => !(bool) $s['is_active'] && !in_array((int) $s['id'], $current, true)) !== []) {
+            $errors['scenario_ids'][] = 'Una ruta solo admite casos publicados. Quita los borradores y los ocultos.';
+        } elseif ($data['mode'] === 'expedicion' && $active < ExpeditionRules::MIN_SCENARIOS) {
+            $errors['scenario_ids'][] = 'Una expedición necesita al menos ' . ExpeditionRules::MIN_SCENARIOS . " escenarios activos y elegiste {$active}.";
         }
         foreach (['start_date', 'end_date'] as $field) {
             if ($data[$field] !== '' && !self::isDate($data[$field])) {
@@ -159,12 +189,19 @@ final class RouteController extends Controller
         if ($errors !== []) {
             http_response_code(422);
         }
+        $scenarios = (new Scenario())->listActive();
+        foreach ($this->scenarios($data['scenario_ids'] ?? []) as $scenario) {
+            if (!(bool) $scenario['is_active']) {
+                $scenarios[] = $scenario; // Oculto, pero ya forma parte de la ruta.
+            }
+        }
         $this->view('routes/form', [
             'title' => $id === null ? 'Crear ruta' : 'Editar ruta',
             'routeId' => $id,
             'old' => $data,
             'errors' => $errors,
-            'scenarios' => (new Scenario())->listActive(),
+            'scenarios' => $scenarios,
+            'expeditions' => ExpeditionService::enabled(),
         ]);
     }
 

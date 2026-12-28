@@ -8,6 +8,10 @@ use PDO;
 
 final class Database
 {
+    /** Sin acceso al servidor, demasiadas conexiones y tope de conexiones de la cuenta: suelen durar un instante. */
+    private const array TRANSIENT = [2002, 1040, 1203];
+    private const int ATTEMPTS = 8;
+
     private static ?PDO $connection = null;
 
     public static function getConnection(): PDO
@@ -41,6 +45,28 @@ final class Database
         }
     }
 
+    /**
+     * El alojamiento rechaza conexiones cuando llegan muchas a la vez, por ejemplo si una ficha entra al mismo tiempo.
+     * Se reintenta con esperas al azar, para que no vuelvan a coincidir, unos dos segundos de media y tres y medio como máximo.
+     *
+     * @template T
+     * @param callable(): T $open
+     * @return T
+     */
+    public static function retry(callable $open): mixed
+    {
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                return $open();
+            } catch (\PDOException $error) {
+                if ($attempt >= self::ATTEMPTS || !in_array((int) $error->getCode(), self::TRANSIENT, true)) {
+                    throw $error;
+                }
+                usleep(random_int(100_000, 500_000));
+            }
+        }
+    }
+
     private static function connect(): PDO
     {
         $dsn = sprintf(
@@ -51,11 +77,11 @@ final class Database
         );
 
         try {
-            $connection = new PDO($dsn, Env::get('DB_USERNAME'), Env::get('DB_PASSWORD'), [
+            $connection = self::retry(static fn(): PDO => new PDO($dsn, Env::get('DB_USERNAME'), Env::get('DB_PASSWORD'), [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 PDO::ATTR_EMULATE_PREPARES => false,
-            ]);
+            ]));
         } catch (\PDOException $error) {
             error_log('Sin conexión a la base de datos: ' . $error->getMessage());
             throw new HttpException(503, 'La plataforma no está disponible en este momento. Si la administras, revisa los datos de conexión en el archivo .env.', $error);

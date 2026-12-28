@@ -8,6 +8,7 @@ use App\Core\Auth;
 use App\Core\Env;
 use App\Core\Router;
 use App\Models\Notification;
+use App\Models\PlayerProfile;
 use App\Models\SystemSetting;
 
 /** Datos comunes del layout: las vistas no consultan la base de datos. */
@@ -26,6 +27,20 @@ final class LayoutDataProvider
             'unreadNotifications' => $user === null ? 0 : (new Notification())->countUnreadByUser($user['id']),
             'flash' => is_array($flash) ? $flash : null,
             'navigation' => $this->navigation($user['role'] ?? null),
+        ];
+    }
+
+    /** @return array{appName: string, flash: ?array{type: string, message: string}, avatar: array<string, string>} */
+    public function game(): array
+    {
+        $flash = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        $userId = (int) (Auth::user()['id'] ?? 0);
+
+        return [
+            'appName' => self::appName(),
+            'flash' => is_array($flash) ? $flash : null,
+            'avatar' => (new PlayerProfile())->avatar($userId) ?? AvatarCatalog::suggestion($userId),
         ];
     }
 
@@ -64,6 +79,7 @@ final class LayoutDataProvider
             ],
             default => [
                 ['Escenarios', '/scenarios', 'clipboard'], ['Mis rutas', '/routes', 'route'],
+                ...(ExpeditionService::enabled() ? [['Habilidades', '/skills', 'sparkles']] : []),
                 ['Programas', '/learner/programs', 'book'], $achievements, ['Ranking', '/achievements/ranking', 'chart'],
             ],
         };

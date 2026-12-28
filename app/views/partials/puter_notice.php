@@ -1,5 +1,5 @@
 <?php /** Aviso previo al inicio de sesión de Puter: se muestra desde public/assets/js/puter.js. */ ?>
-<dialog class="dialog" id="puter-aviso" aria-labelledby="puter-titulo">
+<dialog class="dialog pop" id="puter-aviso" aria-labelledby="puter-titulo">
     <h1 id="puter-titulo">Usar inteligencia artificial</h1>
     <div class="mt-3 grid gap-3">
         <p>Los textos los crea Puter, un servicio externo. Se abrirá una ventana suya para que inicies sesión con tu propia cuenta.</p>

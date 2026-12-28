@@ -7,9 +7,9 @@ namespace App\Core;
 abstract class Controller
 {
     /** @param array<string, mixed> $data */
-    protected function view(string $view, array $data = []): void
+    protected function view(string $view, array $data = [], string $layout = 'main'): void
     {
-        View::render($view, [...$data, 'user' => Auth::user()]);
+        View::render($view, [...$data, 'user' => Auth::user()], $layout);
     }
 
     /** @param array<string, mixed> $data */

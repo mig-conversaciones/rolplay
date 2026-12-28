@@ -12,7 +12,7 @@ use App\Models\UserStats;
 
 final class AdminMaintenanceService
 {
-    private const array SWITCHES = ['maintenance_mode', 'gamification_achievements_enabled', 'gamification_ranking_enabled', 'gamification_notifications_enabled', 'puter_enabled'];
+    private const array SWITCHES = ['maintenance_mode', 'gamification_achievements_enabled', 'gamification_ranking_enabled', 'gamification_notifications_enabled', 'gamification_expeditions_enabled', 'puter_enabled'];
     private const array PROMPT_MODES = ['login', 'consent', 'select_account'];
     private const int LOG_LINES = 200;
 
@@ -25,6 +25,7 @@ final class AdminMaintenanceService
             'gamification_achievements_enabled' => '1',
             'gamification_ranking_enabled' => '1',
             'gamification_notifications_enabled' => '1',
+            'gamification_expeditions_enabled' => '1',
             'puter_enabled' => '1',
             'puter_login_hint' => '',
             'puter_prompt_mode' => 'login',

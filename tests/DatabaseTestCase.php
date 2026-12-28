@@ -40,11 +40,11 @@ abstract class DatabaseTestCase extends TestCase
     }
 
     /** @param list<mixed>|null $steps */
-    protected function createScenario(?array $steps = null, string $area = 'salud'): int
+    protected function createScenario(?array $steps = null, string $area = 'salud', string $difficulty = 'basico'): int
     {
         $this->execute(
-            'INSERT INTO scenarios (title, description, area, difficulty, steps_json) VALUES (?, "Descripción", ?, "basico", ?)',
-            ['Escenario de prueba', $area, json_encode($steps ?? self::steps(), JSON_THROW_ON_ERROR)],
+            'INSERT INTO scenarios (title, description, area, difficulty, steps_json) VALUES (?, "Descripción", ?, ?, ?)',
+            ['Escenario de prueba', $area, $difficulty, json_encode($steps ?? self::steps(), JSON_THROW_ON_ERROR)],
         );
 
         return (int) Database::getConnection()->lastInsertId();

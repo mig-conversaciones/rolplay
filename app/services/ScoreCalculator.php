@@ -91,6 +91,23 @@ final class ScoreCalculator
         return (int) array_key_first($totals);
     }
 
+    /**
+     * Competencia que más cambia según lo que se elija en un paso.
+     *
+     * @param list<array<string, mixed>> $options
+     */
+    public static function mainSkill(array $options): string
+    {
+        $weights = [];
+        foreach (array_unique(array_merge(...array_map(static fn(array $o): array => array_keys($o['scores'] ?? []), $options))) as $skill) {
+            $values = array_map(static fn(array $o): int => (int) ($o['scores'][$skill] ?? 0), $options);
+            $weights[$skill] = max($values) - min($values);
+        }
+        arsort($weights);
+
+        return (string) (array_key_first($weights) ?? 'toma_decisiones');
+    }
+
     /** @param array<string, mixed> $option */
     private static function optionTotal(array $option): int
     {

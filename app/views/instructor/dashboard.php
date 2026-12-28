@@ -6,6 +6,7 @@
  * @var list<array<string, mixed>> $alerts
  * @var list<string> $fichas
  * @var list<string> $areas
+ * @var list<array<string, mixed>> $expeditionRoutes
  * @var string $selectedFicha
  * @var string $selectedArea
  */
@@ -34,6 +35,17 @@
             <p>Terminaron dos o más simulaciones con un promedio de 40 o menos.</p>
             <ul class="mt-2 grid gap-1"><?php foreach ($alerts as $alert): ?><li><strong><?= e($alert['name']) ?></strong>: <?= percent($alert['average_score']) ?> sobre 100<?= ($alert['ficha'] ?? '') !== '' ? ', ficha ' . e($alert['ficha']) : '' ?></li><?php endforeach ?></ul>
         </div>
+    </section>
+<?php endif ?>
+<?php if ($expeditionRoutes !== []): ?>
+    <section class="card" aria-labelledby="expediciones">
+        <h2 id="expediciones">Expediciones</h2>
+        <p class="hint">Quién juega cada ruta, hasta dónde llega y qué conviene reforzar.</p>
+        <ul class="mt-3 grid gap-1">
+<?php foreach ($expeditionRoutes as $route): ?>
+            <li><a class="btn btn-quiet" href="<?= e(url('/instructor/routes/' . (int) $route['id'] . '/expeditions')) ?>"><?= icon('compass') ?><?= e($route['name']) ?></a></li>
+<?php endforeach ?>
+        </ul>
     </section>
 <?php endif ?>
     <section class="card table-wrap">
@@ -66,7 +78,7 @@
             <tbody>
 <?php foreach ($scenarios as $scenario): ?>
                 <tr>
-                    <th scope="row"><a href="<?= e(url('/scenarios/' . (int) $scenario['id'])) ?>"><?= e($scenario['title']) ?></a></th>
+                    <th scope="row"><a href="<?= e(url('/scenarios/' . (int) $scenario['id'] . '/review')) ?>"><?= e($scenario['title']) ?></a></th>
                     <td data-label="Área"><?= e(label($scenario['area'])) ?></td>
                     <td data-label="Partidas" class="num"><?= (int) $scenario['sessions_count'] ?></td>
                     <td data-label="Terminadas" class="num"><?= (int) $scenario['completed_count'] ?></td>

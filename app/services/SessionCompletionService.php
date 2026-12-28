@@ -30,6 +30,16 @@ final class SessionCompletionService
         }
         $this->stats->recalculateForUser($userId);
 
+        return $this->award($userId);
+    }
+
+    /**
+     * Entrega los logros pendientes y avisa.
+     *
+     * @return list<array<string, mixed>> Logros nuevos
+     */
+    public function award(int $userId): array
+    {
         $unlocked = $this->achievements->checkAndUnlockAchievements($userId);
         if (SystemSetting::get('gamification_notifications_enabled', '1') === '1') {
             foreach ($unlocked as $achievement) {

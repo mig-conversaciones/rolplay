@@ -47,7 +47,11 @@ $recent = array_slice(array_filter($achievements, static fn(array $a): bool => (
 <?php if ($completed): ?>
                         <a class="btn btn-secondary" href="<?= e(url('/sessions/' . (int) $last['id'] . '/results')) ?>" aria-label="Ver resultado: <?= e($group['title']) ?>">Ver resultado</a>
 <?php else: ?>
-                        <a class="btn" href="<?= e(url($group['is_dynamic'] ? '/sessions/' . (int) $last['id'] . '/play' : '/scenarios/' . (int) $group['scenario_id'])) ?>" aria-label="Continuar: <?= e($group['title']) ?>">Continuar</a>
+                        <a class="btn" href="<?= e(url(match (true) {
+                            (bool) $group['is_dynamic'] => '/sessions/' . (int) $last['id'] . '/play',
+                            $last['expedition_id'] !== null => '/expeditions/' . (int) $last['expedition_id'],
+                            default => '/scenarios/' . (int) $group['scenario_id'],
+                        })) ?>" aria-label="Continuar: <?= e($group['title']) ?>">Continuar</a>
 <?php endif ?>
 <?php if (!$group['is_dynamic'] && $count > 1): ?>
                         <a class="btn btn-quiet" href="<?= e(url('/profile/scenarios/' . (int) $group['scenario_id'] . '/history')) ?>" aria-label="Ver intentos: <?= e($group['title']) ?>">Intentos</a>

@@ -3,7 +3,7 @@
  * @var array<string, mixed> $scenario
  * @var int $steps
  * @var bool $resumable
- * @var bool $canManage
+ * @var bool $isStaff
  * @var array<string, mixed> $puter
  * @var bool $usesPuter
  */
@@ -21,8 +21,8 @@ $id = (int) $scenario['id'];
         <p class="text-muted"><?= $steps ?> <?= $steps === 1 ? 'decisión' : 'decisiones' ?>, unos <?= (int) ($scenario['estimated_duration'] ?: 15) ?> minutos. Tu avance se guarda después de cada una.</p>
         <div class="row">
             <button type="button" class="btn" id="empezar"><?= icon('play') ?><?= $resumable ? 'Continuar donde quedaste' : 'Empezar' ?></button>
-<?php if ($canManage): ?>
-            <?= action_button("/scenarios/{$id}/delete", 'Eliminar escenario', 'trash', 'Se eliminará «' . $scenario['title'] . '» y dejará de aparecer en las rutas. No se puede deshacer.', 'btn-quiet btn-danger') ?>
+<?php if ($isStaff): ?>
+            <a class="btn btn-secondary" href="<?= e(url("/scenarios/{$id}/review")) ?>"><?= icon('search') ?>Leer y revisar</a>
 <?php endif ?>
         </div>
         <noscript><p class="notice is-warning">Activa JavaScript en tu navegador para jugar este escenario.</p></noscript>

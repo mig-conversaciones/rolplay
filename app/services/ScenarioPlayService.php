@@ -26,6 +26,7 @@ final class ScenarioPlayService
         private readonly Decision $decisions = new Decision(),
         private readonly DynamicScenarioService $templates = new DynamicScenarioService(),
         private readonly SessionCompletionService $completion = new SessionCompletionService(),
+        private readonly ExpeditionProgress $expedition = new ExpeditionProgress(),
     ) {}
 
     /** @return array<string, mixed> */
@@ -39,14 +40,37 @@ final class ScenarioPlayService
             return $this->state($open);
         }
 
-        $id = $this->sessions->create([
+        return $this->currentState($userId, $this->createSession($userId, $scenario));
+    }
+
+    /** @param array<string, mixed> $scenario */
+    public function createSession(int $userId, array $scenario, ?int $expeditionId = null): int
+    {
+        return $this->sessions->create([
             'user_id' => $userId,
-            'scenario_id' => $scenarioId,
+            'scenario_id' => (int) $scenario['id'],
+            'expedition_id' => $expeditionId,
             'status' => 'in_progress',
             'context_json' => json_encode($this->buildContext($scenario), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
         ]);
+    }
 
-        return $this->state($this->sessions->findByIdForUser($id, $userId) ?? throw new \LogicException('La sesión recién creada no existe.'));
+    /**
+     * Competencias que practica un escenario.
+     *
+     * @param array<string, mixed> $scenario
+     * @return list<string>
+     */
+    public static function skills(array $scenario): array
+    {
+        $skills = [];
+        foreach ($scenario['steps'] as $step) {
+            foreach (count($step['options']) < 2 ? [] : $step['options'] as $option) {
+                $skills += array_flip(array_keys($option['scores']));
+            }
+        }
+
+        return $skills === [] ? self::DEFAULT_SKILLS : array_map(strval(...), array_keys($skills));
     }
 
     /** @return array<string, mixed> */
@@ -86,6 +110,8 @@ final class ScenarioPlayService
             ]);
 
             $scores = ScoreCalculator::add($session['scores'], $chosen['scores']);
+            $expeditionId = $session['expedition_id'] === null ? null : (int) $session['expedition_id'];
+            $effect = $expeditionId === null ? ['delta' => null, 'perk' => null] : $this->expedition->decide($userId, $expeditionId, $sessionId, $type);
             $done = $answered + 1;
             $total = $this->totalSteps($context);
             $finished = $done >= $total;
@@ -93,6 +119,9 @@ final class ScenarioPlayService
 
             return [
                 'finished' => $finished,
+                'expedition_id' => $expeditionId,
+                'delta' => $effect['delta'],
+                'perk' => $effect['perk'],
                 'context' => $context,
                 'feedback' => [
                     'type' => $type,
@@ -107,10 +136,15 @@ final class ScenarioPlayService
         if ($result['finished']) {
             $answers = $this->answers($result['context'], $this->decisions->listBySession($sessionId));
             $unlocked = $this->completion->complete($userId, $sessionId, $answers);
+            if ($result['expedition_id'] !== null && $this->expedition->closeStop($userId, $result['expedition_id'])) {
+                $unlocked = [...$unlocked, ...$this->completion->award($userId)];
+            }
         }
 
         return [
             ...$this->currentState($userId, $sessionId),
+            'delta' => $result['delta'],
+            'perk' => $result['perk'] === null ? null : SkillTree::name($result['perk']),
             'feedback' => $result['feedback'],
             'achievements' => array_map(static fn(array $a): array => ['name' => $a['name'], 'points' => (int) $a['points']], $unlocked),
         ];
@@ -221,7 +255,6 @@ final class ScenarioPlayService
     {
         $steps = [];
         $closing = '';
-        $skills = [];
         foreach ($scenario['steps'] as $step) {
             if (count($step['options']) < 2) {
                 $closing = $step['feedbackText'] !== '' ? $step['feedbackText'] : $step['text'];
@@ -229,9 +262,6 @@ final class ScenarioPlayService
             }
             $options = $step['options'];
             shuffle($options);
-            foreach ($options as $option) {
-                $skills += array_flip(array_keys($option['scores']));
-            }
             $steps[] = [
                 'text' => $step['text'],
                 'options' => array_map(static fn(array $o): array => [
@@ -242,7 +272,7 @@ final class ScenarioPlayService
 
         return [
             'title' => $scenario['title'],
-            'skills' => $skills === [] ? self::DEFAULT_SKILLS : array_map(strval(...), array_keys($skills)),
+            'skills' => self::skills($scenario),
             'steps' => $steps,
             'closing' => $closing,
             'extended' => count($steps) < 2,
@@ -287,6 +317,9 @@ final class ScenarioPlayService
             'answered' => $answered,
             'total' => $total,
             'completed' => $completed,
+            ...($session['expedition_id'] === null
+                ? ['confidence' => null, 'hint' => null]
+                : $this->expedition->status((int) $session['user_id'], (int) $session['expedition_id'], $answered + 1)),
             'needs_step' => !$completed && $step === null,
             'step' => $completed || $step === null ? null : [
                 'number' => $answered + 1,

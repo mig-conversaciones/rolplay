@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Core\Model;
+use App\Services\ExpeditionRules;
+use App\Services\ExpeditionService;
 use App\Services\SkillName;
 
 final class Achievement extends Model
@@ -39,6 +41,16 @@ final class Achievement extends Model
         'total_achievement_points' => 'Puntos obtenidos con logros',
         'first_login' => 'Primer ingreso',
         'profile_complete' => 'Perfil completo (con ficha)',
+        ...self::EXPEDITION,
+    ];
+    /** Requisitos del modo Expedición. */
+    private const array EXPEDITION = [
+        'expeditions_finished' => 'Expediciones terminadas, completadas o no',
+        'expeditions_won' => 'Expediciones completadas',
+        'expedition_confidence' => 'Confianza al completar una expedición',
+        'expedition_comebacks' => 'Expediciones completadas en rutas antes no superadas',
+        'perks_unlocked' => 'Habilidades desbloqueadas',
+        'perk_branches' => 'Ramas del árbol completas',
     ];
 
     private const string COLUMNS = 'a.id, a.name, a.description, a.icon, a.category, a.requirement_type, a.requirement_value, a.points, a.is_active';
@@ -57,13 +69,15 @@ final class Achievement extends Model
         return $this->fetchOne('SELECT ' . self::COLUMNS . ' FROM achievements a WHERE a.id = :id', ['id' => $id]);
     }
 
-    /** @return list<array<string, mixed>> */
+    /** @return list<array<string, mixed>> Con el modo Expedición apagado no se ofrecen sus logros pendientes: no se podrían conseguir */
     public function getAllWithUserStatus(int $userId): array
     {
+        $hidden = ExpeditionService::enabled() ? '' : ' AND a.requirement_type NOT IN ("' . implode('", "', array_keys(self::EXPEDITION)) . '")';
+
         return $this->fetchAll(
             'SELECT ' . self::COLUMNS . ', ua.unlocked_at, ua.id IS NOT NULL AS is_unlocked
              FROM achievements a LEFT JOIN user_achievements ua ON ua.achievement_id = a.id AND ua.user_id = :id
-             WHERE a.is_active = 1 OR ua.id IS NOT NULL
+             WHERE (a.is_active = 1' . $hidden . ') OR ua.id IS NOT NULL
              ORDER BY is_unlocked DESC, a.category, a.points',
             ['id' => $userId],
         );
@@ -272,6 +286,7 @@ final class Achievement extends Model
 
         return [
             ...$metrics,
+            ...$this->expeditionMetrics($userId),
             'sessions_completed' => count($rows),
             'avg_score' => $percents === [] ? 0 : array_sum($percents) / count($percents),
             'best_score' => $percents === [] ? 0 : max($percents),
@@ -284,8 +299,32 @@ final class Achievement extends Model
         ];
     }
 
-    /** La IA escribe el área como texto libre; se agrupa en las áreas de la plataforma. */
-    private static function areaKey(string $area): string
+    /** @return array<string, int> */
+    private function expeditionMetrics(int $userId): array
+    {
+        $metrics = array_fill_keys(array_keys(self::EXPEDITION), 0);
+        $lost = [];
+        foreach ($this->fetchAll('SELECT route_id, status, confidence FROM expeditions WHERE user_id = :id AND status IN ("won", "lost") ORDER BY id', ['id' => $userId]) as $row) {
+            $route = (int) $row['route_id'];
+            $metrics['expeditions_finished']++;
+            if ($row['status'] === 'lost') {
+                $lost[$route] = $route > 0; // Sin ruta (eliminada) no se sabe si es la misma.
+                continue;
+            }
+            $metrics['expeditions_won']++;
+            $metrics['expedition_confidence'] = max($metrics['expedition_confidence'], (int) $row['confidence']);
+            $metrics['expedition_comebacks'] += ($lost[$route] ?? false) ? 1 : 0;
+            unset($lost[$route]);
+        }
+        $owned = (new UserPerk())->owned($userId);
+        $metrics['perks_unlocked'] = count($owned);
+        $metrics['perk_branches'] = ExpeditionRules::completedBranches($owned);
+
+        return $metrics;
+    }
+
+    /** Área conocida a la que corresponde un texto libre; si no se reconoce, el mismo texto. */
+    public static function areaKey(string $area): string
     {
         $plain = strtr(mb_strtolower($area), ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u']);
 

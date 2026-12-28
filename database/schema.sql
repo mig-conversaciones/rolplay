@@ -79,18 +79,86 @@ CREATE TABLE scenarios (
     description TEXT NOT NULL,
     area VARCHAR(100) NOT NULL,
     difficulty ENUM('basico', 'intermedio', 'avanzado') DEFAULT 'basico',
-    steps_json TEXT NOT NULL,
+    steps_json MEDIUMTEXT NOT NULL,
     is_ai_generated BOOLEAN DEFAULT FALSE,
     image_url VARCHAR(255) NULL,
     estimated_duration INT DEFAULT 15,
     is_active BOOLEAN DEFAULT TRUE,
+    approved_at TIMESTAMP NULL COMMENT 'NULL si nadie lo ha aprobado',
+    approved_by INT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (program_id) REFERENCES programs(id) ON DELETE SET NULL,
+    CONSTRAINT fk_scenarios_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL,
     INDEX idx_area (area),
     INDEX idx_program (program_id),
     INDEX idx_difficulty (difficulty),
     INDEX idx_active (is_active)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================
+-- Tabla: routes
+-- ============================================
+CREATE TABLE routes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    description TEXT NULL,
+    instructor_id INT NOT NULL,
+    mode ENUM('lista', 'expedicion') NOT NULL DEFAULT 'lista',
+    scenarios_json TEXT NOT NULL,
+    assigned_groups TEXT NULL,
+    start_date DATE NULL,
+    end_date DATE NULL,
+    active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (instructor_id) REFERENCES users(id) ON DELETE CASCADE,
+    INDEX idx_instructor (instructor_id),
+    INDEX idx_dates (start_date, end_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================
+-- Tabla: expeditions
+-- ============================================
+CREATE TABLE expeditions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    route_id INT NULL,
+    status ENUM('active', 'won', 'lost', 'abandoned') NOT NULL DEFAULT 'active',
+    confidence TINYINT UNSIGNED NOT NULL DEFAULT 100,
+    current_stop TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    map_json MEDIUMTEXT NOT NULL,
+    perks_json TEXT NOT NULL,
+    xp_json TEXT NOT NULL,
+    started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ended_at TIMESTAMP NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (route_id) REFERENCES routes(id) ON DELETE SET NULL,
+    INDEX idx_user_status (user_id, status),
+    INDEX idx_route (route_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================
+-- Tabla: user_perks
+-- ============================================
+CREATE TABLE user_perks (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    perk_key VARCHAR(50) NOT NULL,
+    cost INT NOT NULL,
+    unlocked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    UNIQUE KEY unique_user_perk (user_id, perk_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================
+-- Tabla: player_profiles
+-- ============================================
+CREATE TABLE player_profiles (
+    user_id INT NOT NULL PRIMARY KEY,
+    avatar_json TEXT NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================
@@ -116,9 +184,11 @@ CREATE TABLE sessions (
     stage2_json TEXT NULL,
     stage3_json TEXT NULL,
     is_dynamic BOOLEAN DEFAULT FALSE,
+    expedition_id INT NULL COMMENT 'Expedición a la que pertenece la partida',
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (scenario_id) REFERENCES scenarios(id) ON DELETE CASCADE,
     FOREIGN KEY (program_id) REFERENCES programs(id) ON DELETE SET NULL,
+    CONSTRAINT fk_sessions_expedition FOREIGN KEY (expedition_id) REFERENCES expeditions(id) ON DELETE SET NULL,
     INDEX idx_user (user_id),
     INDEX idx_scenario (scenario_id),
     INDEX idx_program (program_id),
@@ -145,26 +215,6 @@ CREATE TABLE decisions (
     INDEX idx_session (session_id),
     INDEX idx_step (step_number),
     INDEX idx_stage (stage)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- ============================================
--- Tabla: routes
--- ============================================
-CREATE TABLE routes (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    description TEXT NULL,
-    instructor_id INT NOT NULL,
-    scenarios_json TEXT NOT NULL,
-    assigned_groups TEXT NULL,
-    start_date DATE NULL,
-    end_date DATE NULL,
-    active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    FOREIGN KEY (instructor_id) REFERENCES users(id) ON DELETE CASCADE,
-    INDEX idx_instructor (instructor_id),
-    INDEX idx_dates (start_date, end_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================
@@ -271,4 +321,8 @@ INSERT INTO schema_migrations (name) VALUES
     ('003_session_status'),
     ('004_repair_scenario_quotes'),
     ('005_unreachable_achievements'),
-    ('006_achievement_icons');
+    ('006_achievement_icons'),
+    ('007_expeditions'),
+    ('008_player_profiles'),
+    ('009_expedition_achievements'),
+    ('010_scenario_review');

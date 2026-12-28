@@ -17,6 +17,9 @@
             <p class="hint"><?= $count ?> <?= $count === 1 ? 'escenario' : 'escenarios' ?> · <?= $route['groups'] === [] ? 'Para todas las fichas' : 'Fichas ' . e(implode(', ', $route['groups'])) ?></p>
             <div class="row mt-auto">
                 <a class="btn btn-secondary" href="<?= e(url("/instructor/routes/{$id}")) ?>" aria-label="Ver ruta: <?= e($route['name']) ?>">Ver</a>
+<?php if ($route['mode'] === 'expedicion'): ?>
+                <a class="btn btn-quiet" href="<?= e(url("/instructor/routes/{$id}/expeditions")) ?>" aria-label="Seguimiento de la ruta: <?= e($route['name']) ?>"><?= icon('chart') ?>Seguimiento</a>
+<?php endif ?>
                 <a class="btn btn-quiet" href="<?= e(url("/instructor/routes/{$id}/edit")) ?>" aria-label="Editar ruta: <?= e($route['name']) ?>"><?= icon('pencil') ?>Editar</a>
             </div>
         </li>

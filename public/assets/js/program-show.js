@@ -43,7 +43,7 @@ form.addEventListener('submit', async (event) => {
       return;
     }
     const saved = await post(data.saveUrl, scenario, { json: true });
-    window.location.assign(data.scenarioUrl + saved.scenario_id);
+    window.location.assign(`${data.scenarioUrl}${saved.scenario_id}/review`);
   } catch (error) {
     say(notice(error.message));
   } finally {

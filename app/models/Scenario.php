@@ -9,7 +9,7 @@ use App\Services\SkillName;
 
 final class Scenario extends Model
 {
-    private const string SUMMARY = 'id, program_id, title, description, area, difficulty, estimated_duration, is_ai_generated, is_active, created_at';
+    private const string SUMMARY = 'id, program_id, title, description, area, difficulty, estimated_duration, is_ai_generated, is_active, approved_at, approved_by, created_at';
 
     /**
      * Unifica los dos formatos guardados: {"steps": [...]} con "situation/impact" y lista con "text/scores".
@@ -64,7 +64,7 @@ final class Scenario extends Model
     /** @return list<array<string, mixed>> */
     public function listAll(): array
     {
-        return $this->fetchAll('SELECT ' . self::SUMMARY . ' FROM scenarios ORDER BY created_at DESC, id DESC');
+        return $this->fetchAll('SELECT ' . self::SUMMARY . ' FROM scenarios ORDER BY (is_active = 0 AND approved_at IS NULL) DESC, created_at DESC, id DESC');
     }
 
     /** @return list<array<string, mixed>> */
@@ -82,9 +82,9 @@ final class Scenario extends Model
     }
 
     /** @return array<string, mixed>|null */
-    public function findById(int $id): ?array
+    public function findById(int $id, bool $lock = false): ?array
     {
-        $row = $this->fetchOne('SELECT ' . self::SUMMARY . ', steps_json FROM scenarios WHERE id = :id', ['id' => $id]);
+        $row = $this->fetchOne('SELECT ' . self::SUMMARY . ', steps_json FROM scenarios WHERE id = :id' . ($lock ? ' FOR UPDATE' : ''), ['id' => $id]);
         if ($row === null) {
             return null;
         }
@@ -125,12 +125,32 @@ final class Scenario extends Model
         $this->query('UPDATE scenarios SET is_active = :active WHERE id = :id', ['active' => $active, 'id' => $id]);
     }
 
-    /** @param array{title: string, description: string, area: string, difficulty: string, steps: list<mixed>} $scenario */
+    /** Lo aprueba y lo muestra a los aprendices. */
+    public function approve(int $id, int $userId): void
+    {
+        $this->query('UPDATE scenarios SET is_active = 1, approved_at = NOW(), approved_by = :user WHERE id = :id', ['user' => $userId, 'id' => $id]);
+    }
+
+    /** @param array{title: string, description: string, area: string, difficulty: string, estimated_duration: int, steps: list<array<string, mixed>>} $data */
+    public function updateContent(int $id, array $data): void
+    {
+        $this->query(
+            'UPDATE scenarios SET title = :title, description = :description, area = :area, difficulty = :difficulty,
+                    estimated_duration = :estimated_duration, steps_json = :steps WHERE id = :id',
+            [...$data, 'steps' => json_encode($data['steps'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'id' => $id],
+        );
+    }
+
+    /**
+     * Los casos nuevos nacen como borrador: nadie los juega hasta que se aprueben.
+     *
+     * @param array{title: string, description: string, area: string, difficulty: string, steps: list<mixed>} $scenario
+     */
     public function createFromAI(int $programId, array $scenario): int
     {
         $this->query(
             'INSERT INTO scenarios (program_id, title, description, area, difficulty, steps_json, is_ai_generated, is_active)
-             VALUES (:program_id, :title, :description, :area, :difficulty, :steps, 1, 1)',
+             VALUES (:program_id, :title, :description, :area, :difficulty, :steps, 1, 0)',
             [
                 ...$scenario,
                 'program_id' => $programId,

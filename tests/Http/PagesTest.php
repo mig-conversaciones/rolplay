@@ -27,10 +27,25 @@ final class PagesTest extends HttpTestCase
             'INSERT INTO programs (instructor_id, title, sector, status, competencias_text, perfil_egreso_text) VALUES (?, ?, "salud", "completed", "Atender personas", "Perfil")',
             [self::$users['instructor'], 'Programa ' . self::XSS],
         );
+        self::$ids['own'] = self::insert(
+            'INSERT INTO scenarios (program_id, title, description, area, difficulty, steps_json, is_active) VALUES (?, ?, ?, "salud", "basico", ?, 0)',
+            [self::$ids['program'], 'HTTP borrador ' . self::XSS, 'Descripción ' . self::XSS, json_encode([$step, $step, ['text' => 'Fin ' . self::XSS, 'options' => []]], JSON_THROW_ON_ERROR)],
+        );
         self::insert('INSERT INTO program_soft_skills (program_id, soft_skill_name, criteria_json, description) VALUES (?, "Empatía", "[]", "Escuchar")', [self::$ids['program']]);
         self::$ids['route'] = self::insert(
             'INSERT INTO routes (name, instructor_id, scenarios_json, assigned_groups, active) VALUES (?, ?, ?, ?, 1)',
             ['Ruta ' . self::XSS, self::$users['instructor'], json_encode([self::$ids['scenario']]), json_encode(['HTTP1'])],
+        );
+        $cases = [self::$ids['scenario']];
+        foreach (['basico', 'intermedio', 'intermedio', 'avanzado'] as $n => $difficulty) {
+            $cases[] = self::insert(
+                'INSERT INTO scenarios (title, description, area, difficulty, steps_json) VALUES (?, ?, "salud", ?, ?)',
+                ["HTTP {$n} " . self::XSS, 'Descripción ' . self::XSS, $difficulty, json_encode([$step, $step], JSON_THROW_ON_ERROR)],
+            );
+        }
+        self::$ids['expeditionRoute'] = self::insert(
+            'INSERT INTO routes (name, description, instructor_id, mode, scenarios_json, assigned_groups, active) VALUES (?, ?, ?, "expedicion", ?, ?, 1)',
+            ['Expedición ' . self::XSS, 'Descripción ' . self::XSS, self::$users['instructor'], json_encode($cases), json_encode(['HTTP1'])],
         );
         self::$ids['achievement'] = self::insert(
             'INSERT INTO achievements (name, description, icon, category, requirement_type, requirement_value, points, is_active) VALUES ("HTTP logro", "Descripción del logro", "star", "progreso", "sessions_completed", 1, 10, 1)',
@@ -41,7 +56,7 @@ final class PagesTest extends HttpTestCase
     public static function tearDownAfterClass(): void
     {
         $db = Database::getConnection();
-        $db->exec('DELETE FROM routes WHERE id = ' . self::$ids['route']);
+        $db->exec('DELETE FROM routes WHERE id IN (' . self::$ids['route'] . ', ' . self::$ids['expeditionRoute'] . ')');
         $db->exec('DELETE FROM achievements WHERE id = ' . self::$ids['achievement']);
         parent::tearDownAfterClass();
     }
@@ -52,19 +67,23 @@ final class PagesTest extends HttpTestCase
         $pages = [
             '' => ['/login', '/register'],
             'aprendiz' => [
-                '/scenarios', '/scenarios/{scenario}', '/routes', '/routes/{route}', '/learner/programs', '/achievements',
+                '/scenarios', '/scenarios/{scenario}', '/routes', '/routes/{route}', '/routes/{expeditionRoute}', '/skills', '/skills?desde=ruta-1&nueva=plan_b', '/avatar', '/learner/programs', '/achievements',
                 '/achievements/{achievement}', '/achievements/ranking', '/achievements/ranking?type=dynamic', '/achievements/ranking?skill=liderazgo',
                 '/profile', '/notifications', '/notifications?all=1',
             ],
             'instructor' => [
                 '/instructor', '/instructor?ficha=HTTP1', '/instructor/aprendices', '/instructor/aprendices?name=zzz', '/instructor/aprendices/{aprendiz}/edit',
                 '/instructor/routes', '/instructor/routes/create', '/instructor/routes/{route}', '/instructor/routes/{route}/edit',
+                '/instructor/routes/{expeditionRoute}', '/instructor/routes/{expeditionRoute}/edit',
+                '/instructor/routes/{expeditionRoute}/expeditions', '/instructor/routes/{expeditionRoute}/expeditions?ficha=HTTP1&jugo=no&page=99',
+                '/instructor/routes/{expeditionRoute}/expeditions/{aprendiz}',
                 '/instructor/programs', '/instructor/programs/create', '/instructor/programs/{program}',
-                '/achievements/manage', '/achievements/create', '/achievements/{achievement}/edit', '/scenarios/{scenario}', '/profile',
+                '/achievements/manage', '/achievements/create', '/achievements/{achievement}/edit', '/scenarios/{scenario}', '/scenarios/{scenario}/review', '/scenarios/{own}/review', '/scenarios/{own}/edit', '/profile',
             ],
             'admin' => [
                 '/admin', '/admin/users', '/admin/users/create', '/admin/users/{aprendiz}/edit', '/admin/users/{admin}/edit', '/admin/scenarios',
                 '/admin/settings', '/admin/logs', '/instructor', '/instructor/routes', '/instructor/programs/{program}',
+                '/instructor/routes/{expeditionRoute}/expeditions', '/scenarios/{scenario}/review', '/scenarios/{scenario}/edit',
             ],
         ];
         foreach ($pages as $role => $paths) {
@@ -98,6 +117,11 @@ final class PagesTest extends HttpTestCase
         yield 'aprendiz en seguimiento' => ['aprendiz', '/instructor', 403];
         yield 'aprendiz en gestión de logros' => ['aprendiz', '/achievements/manage', 403];
         yield 'instructor en administración' => ['instructor', '/admin/settings', 403];
+        yield 'aprendiz en revisión' => ['aprendiz', '/scenarios/{scenario}/review', 403];
+        yield 'aprendiz en edición' => ['aprendiz', '/scenarios/{scenario}/edit', 403];
+        yield 'aprendiz abre un borrador' => ['aprendiz', '/scenarios/{own}', 404];
+        yield 'instructor edita un caso base' => ['instructor', '/scenarios/{scenario}/edit', 403];
+        yield 'instructor abre su borrador' => ['instructor', '/scenarios/{own}', 303];
         yield 'página inexistente' => ['aprendiz', '/no-existe', 404];
         yield 'sesión ajena' => ['aprendiz', '/sessions/999999999/results', 404];
         yield 'visitante' => ['', '/scenarios', 303];
@@ -107,7 +131,7 @@ final class PagesTest extends HttpTestCase
     public function testRutasSinPermiso(string $role, string $path, int $status): void
     {
         self::login($role);
-        self::assertSame($status, self::request($path, as: $role)['status']);
+        self::assertSame($status, self::request(self::path($path), as: $role)['status']);
     }
 
     public function testPartidaCompletaPorLaApi(): void
@@ -146,6 +170,188 @@ final class PagesTest extends HttpTestCase
         self::login('otro');
         self::assertSame(404, self::request("/sessions/{$id}/results", as: 'otro')['status']);
         self::assertSame(404, self::request("/api/sessions/{$id}", as: 'otro')['status']);
+    }
+
+    public function testExpedicionCompletaDesdeElNavegador(): void
+    {
+        $start = self::send('/routes/' . self::$ids['expeditionRoute'] . '/expeditions', [], 'aprendiz');
+        self::assertSame(303, $start['status']);
+        self::assertSame(1, preg_match('#/expeditions/(\d+)#', (string) $start['location'], $match));
+        $url = "/expeditions/{$match[1]}";
+        self::login('otro');
+        self::assertSame(404, self::request($url, as: 'otro')['status']);
+
+        for ($stop = 0; $stop < 5; $stop++) {
+            $map = self::expeditionPage($url);
+            self::assertStringContainsString('Parada ' . ($stop + 1) . ' de 5', $map);
+            $chosen = self::send("{$url}/choose", ['stop' => $stop, 'option' => 0], 'aprendiz');
+            self::assertStringEndsWith("{$url}/play", (string) $chosen['location']);
+            self::expeditionPage("{$url}/play");
+            self::expeditionPage($url); // Con un caso a la mitad.
+
+            $state = json_decode(self::send("/api{$url}/case", [], 'aprendiz')['body'], true);
+            self::assertArrayNotHasKey('scores', $state['step']);
+            while (!$state['completed']) {
+                $state = json_decode(self::send("/api/sessions/{$state['session_id']}/decisions", [
+                    'step' => $state['step']['number'], 'option' => array_search($stop === 0 ? 'Regular' : 'Buena', $state['step']['options'], true),
+                ], 'aprendiz')['body'], true);
+            }
+            self::assertStringContainsString('Volver al mapa', self::expeditionPage("/sessions/{$state['session_id']}/results"));
+        }
+        self::assertStringContainsString('¡Completaste la expedición!', self::expeditionPage($url));
+        $id = basename($url);
+        self::assertStringContainsString('Explorar', self::expeditionPage("/skills?desde=expedicion-{$id}"));
+        $bought = self::send('/skills', ['perk' => 'escucha_activa', 'desde' => "expedicion-{$id}"], 'aprendiz');
+        self::assertStringEndsWith("/skills?nueva=escucha_activa&desde=expedicion-{$id}", (string) $bought['location']);
+        self::assertStringContainsString('Ya es tuya', self::expeditionPage('/skills'));
+        self::assertSame(404, self::send('/skills', ['perk' => '../x'], 'aprendiz')['status']);
+        self::assertStringContainsString('Ver resumen', self::expeditionPage('/routes/' . self::$ids['expeditionRoute']));
+        self::assertSame(200, self::request('/profile', as: 'aprendiz')['status']);
+
+        // Lo que ve quien enseña.
+        $report = '/instructor/routes/' . self::$ids['expeditionRoute'] . '/expeditions';
+        foreach (['' => 'El final', '/' . self::$users['aprendiz'] => 'Para conversar'] as $page => $text) {
+            $body = self::expeditionPage($report . $page, 'instructor');
+            self::assertStringContainsString($text, $body);
+            self::assertSame(403, self::request($report . $page, as: 'aprendiz')['status']);
+            self::assertStringContainsString($report . $page . '/pdf', $body);
+            $pdf = self::request($report . $page . '/pdf', as: 'instructor');
+            self::assertSame(200, $pdf['status']);
+            self::assertStringStartsWith('%PDF-', $pdf['body']);
+            self::assertSame(403, self::request($report . $page . '/pdf', as: 'aprendiz')['status']);
+        }
+        self::assertStringContainsString('/pdf?ficha=HTTP1&amp;jugo=si', self::expeditionPage($report . '?ficha=HTTP1&jugo=si', 'instructor'));
+        self::assertSame(404, self::request($report . '/' . self::$users['otro'] . '/pdf', as: 'instructor')['status']);
+        self::assertSame(404, self::request($report . '/' . self::$users['otro'], as: 'instructor')['status']);
+        self::insert('UPDATE routes SET instructor_id = ? WHERE id = ?', [self::$users['admin'], self::$ids['expeditionRoute']]);
+        foreach (['', '/pdf', '/' . self::$users['aprendiz'] . '/pdf'] as $page) {
+            self::assertSame(404, self::request($report . $page, as: 'instructor')['status']);
+        }
+        self::insert('UPDATE routes SET instructor_id = ? WHERE id = ?', [self::$users['instructor'], self::$ids['expeditionRoute']]);
+    }
+
+    public function testAdministracionApagaYEnciendeElModoExpedicion(): void
+    {
+        $route = '/routes/' . self::$ids['expeditionRoute'];
+        $url = parse_url((string) self::send("{$route}/expeditions", [], 'aprendiz')['location'], PHP_URL_PATH);
+        self::assertIsString($url);
+        $settings = Database::getConnection()->query('SELECT setting_key, setting_value FROM system_settings')->fetchAll(\PDO::FETCH_KEY_PAIR);
+        $form = ['app_name' => 'RolPlay EDU', 'gamification_achievements_enabled' => '1', 'gamification_ranking_enabled' => '1', 'gamification_notifications_enabled' => '1', 'puter_enabled' => '1'];
+
+        try {
+            self::assertSame(303, self::send('/admin/settings', $form, 'admin')['status']);
+            self::assertDoesNotMatchRegularExpression('/gamification_expeditions_enabled"[^>]* checked/', self::expeditionPage('/admin/settings', 'admin'));
+            self::assertStringContainsString('Continuar expedición', self::expeditionPage($route));
+            self::assertStringNotContainsString('href="/skills"', self::expeditionPage('/routes'));
+            self::expeditionPage($url);
+            self::assertStringContainsString('apagó el modo', self::expeditionPage('/instructor' . $route, 'instructor'));
+            self::assertStringContainsString('apagó el modo', self::expeditionPage("/instructor{$route}/edit", 'instructor'));
+
+            self::send("{$url}/abandon", [], 'aprendiz');
+            self::assertStringContainsString('Practicar los escenarios', self::expeditionPage($url));
+            self::assertStringNotContainsString('Continuar expedición', self::expeditionPage($route));
+            self::assertStringEndsWith($route, (string) self::send("{$route}/expeditions", [], 'aprendiz')['location']);
+            self::assertStringContainsString('está apagado por ahora', self::expeditionPage($route));
+
+            self::send('/admin/settings', [...$form, 'gamification_expeditions_enabled' => '1'], 'admin');
+            self::assertMatchesRegularExpression('/gamification_expeditions_enabled"[^>]* checked/', self::expeditionPage('/admin/settings', 'admin'));
+            self::assertStringContainsString('Modo expedición', self::expeditionPage($route));
+        } finally {
+            Database::getConnection()->exec('DELETE FROM system_settings');
+            foreach ($settings as $key => $value) {
+                self::insert('INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?)', [$key, $value]);
+            }
+        }
+    }
+
+    public function testElPersonajeSoloAceptaPiezasDelCatalogo(): void
+    {
+        $avatar = ['skin' => 's4', 'hair' => 'rizado', 'hairColor' => 'negro', 'outfit' => 'buzo', 'color' => 'azul', 'accessory' => 'gafas'];
+        self::login('otro');
+        $saved = self::send('/avatar', $avatar, 'otro');
+        self::assertSame(303, $saved['status']);
+        self::assertMatchesRegularExpression('/value="rizado"\s+checked/', self::request('/avatar', as: 'otro')['body']);
+
+        self::send('/avatar', [...$avatar, 'hair' => 'corto', 'accessory' => 'laureles'], 'otro');
+        self::assertMatchesRegularExpression('/value="rizado"\s+checked/', self::request('/avatar', as: 'otro')['body']);
+    }
+
+    private static function expeditionPage(string $path, string $as = 'aprendiz'): string
+    {
+        self::login($as);
+        $response = self::request($path, as: $as);
+        self::assertSame(200, $response['status'], $path);
+        self::assertStringNotContainsString('<img src=x', $response['body'], $path);
+        self::assertUniqueIds($response['body']);
+
+        return $response['body'];
+    }
+
+    public function testUnCasoSeCorrigeSeApruebaYLlegaALosAprendices(): void
+    {
+        $id = self::$ids['own'];
+        $path = "/scenarios/{$id}";
+        $route = ['name' => 'Ruta con borrador', 'mode' => 'lista', 'scenario_ids' => [$id]];
+        self::assertStringContainsString('solo admite casos publicados', self::send('/instructor/routes', $route, 'instructor')['body']);
+        self::assertSame(404, self::send("/api{$path}/start", [], 'aprendiz')['status']);
+        foreach (['', '/approve', '/hide'] as $action) {
+            self::assertSame(403, self::send($path . $action, ['complete' => '1'], 'aprendiz')['status']);
+        }
+        self::assertSame(403, self::send('/scenarios/' . self::$ids['scenario'] . '/approve', [], 'instructor')['status']);
+
+        $form = self::formValues(self::expeditionPage("{$path}/edit", 'instructor'));
+        $stale = $form['revision'];
+        self::assertSame(422, self::send($path, [...$form, 'complete' => ''], 'instructor')['status']);
+        $invalid = self::send($path, [...$form, 'title' => ''], 'instructor');
+        self::assertSame(422, $invalid['status']);
+        self::assertStringContainsString('aria-invalid="true"', $invalid['body']);
+        self::assertStringContainsString('value="' . $stale . '"', $invalid['body']);
+
+        $form['title'] = 'HTTP corregido ' . self::XSS;
+        $form['decisions'][0]['options'][0]['text'] = 'Escuchar primero';
+        self::assertSame(303, self::send($path, $form, 'instructor')['status']);
+        self::assertStringContainsString('Escuchar primero', self::expeditionPage("{$path}/review", 'instructor'));
+
+        // Aprobar o guardar sobre una versión anterior no pasa por alto el cambio.
+        self::send("{$path}/approve", ['revision' => $stale], 'instructor');
+        self::assertStringContainsString('El caso cambió', $page = self::expeditionPage("{$path}/review", 'instructor'));
+        self::assertStringContainsString('mientras lo editabas', self::send($path, $form, 'instructor')['body']);
+
+        self::send("{$path}/approve", ['revision' => self::formValues($page)['revision']], 'instructor');
+        self::assertStringContainsString('Http &lt;b&gt;instructor', self::expeditionPage("{$path}/review", 'instructor'));
+        self::assertSame(200, self::send("/api{$path}/start", [], 'aprendiz')['status']);
+
+        self::send("{$path}/hide", [], 'instructor');
+        self::assertSame(404, self::send("/api{$path}/start", [], 'aprendiz')['status']);
+        self::assertStringContainsString('Volver a mostrar', self::expeditionPage("{$path}/review", 'instructor'));
+    }
+
+    /** @return array<string, mixed> Los campos de la página, como los enviaría el navegador */
+    private static function formValues(string $html): array
+    {
+        $document = \Dom\HTMLDocument::createFromString($html, LIBXML_NOERROR);
+        $pairs = [];
+        foreach ($document->querySelectorAll('main input[name], main textarea[name], main select[name]') as $field) {
+            $name = (string) $field->getAttribute('name');
+            $value = match (strtolower($field->tagName)) {
+                'textarea' => (string) $field->textContent,
+                'select' => (string) $field->querySelector('option[selected]')?->getAttribute('value'),
+                default => (string) $field->getAttribute('value'),
+            };
+            $pairs[] = rawurlencode($name) . '=' . rawurlencode($value);
+        }
+        parse_str(implode('&', $pairs), $values);
+        unset($values['csrf_token']);
+
+        return $values;
+    }
+
+    public function testUnaExpedicionNecesitaCincoEscenarios(): void
+    {
+        $form = ['name' => 'Ruta corta', 'mode' => 'expedicion', 'scenario_ids' => [self::$ids['scenario']]];
+        $response = self::send('/instructor/routes', $form, 'instructor');
+        self::assertSame(422, $response['status']);
+        self::assertStringContainsString('al menos 5 escenarios', $response['body']);
     }
 
     public function testSimulacionDePrograma(): void

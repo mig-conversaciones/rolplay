@@ -9,6 +9,7 @@ use App\Core\Request;
 use App\Core\UserMessageException;
 use App\Core\Validator;
 use App\Models\InstructorReport;
+use App\Models\Route;
 use App\Models\User;
 use App\Services\ReportService;
 
@@ -21,6 +22,8 @@ final class InstructorController extends Controller
         $report = new InstructorReport();
         $ficha = Request::query('ficha');
         $area = Request::query('area');
+        $user = $this->user();
+        $routes = $user['role'] === 'admin' ? (new Route())->listAll() : (new Route())->listByInstructor($user['id']);
 
         $this->view('instructor/dashboard', [
             'title' => 'Seguimiento',
@@ -30,6 +33,7 @@ final class InstructorController extends Controller
             'alerts' => $report->lowPerformanceAlerts(2, 40.0, 20, $ficha),
             'fichas' => $report->availableFichas(),
             'areas' => $report->availableAreas(),
+            'expeditionRoutes' => array_values(array_filter($routes, static fn(array $r): bool => $r['mode'] === 'expedicion')),
             'selectedFicha' => $ficha,
             'selectedArea' => $area,
         ]);

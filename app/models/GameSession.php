@@ -10,14 +10,15 @@ final class GameSession extends Model
 {
     private const string COLUMNS = 's.id, s.user_id, s.scenario_id, s.program_id, s.started_at, s.completed_at,
         s.final_score, s.score_percent, s.decisions_count, s.completion_percentage, s.scores_json, s.context_json,
-        s.is_dynamic, s.current_stage, s.stage1_json, s.stage2_json, s.stage3_json, s.status';
+        s.is_dynamic, s.current_stage, s.stage1_json, s.stage2_json, s.stage3_json, s.status,
+        s.skills_percent_json, s.expedition_id';
 
     /** @param array<string, mixed> $data */
     public function create(array $data): int
     {
         $this->query(
-            'INSERT INTO sessions (user_id, scenario_id, program_id, is_dynamic, current_stage, stage1_json, context_json, status, scores_json, started_at)
-             VALUES (:user_id, :scenario_id, :program_id, :is_dynamic, :current_stage, :stage1_json, :context_json, :status, :scores_json, NOW())',
+            'INSERT INTO sessions (user_id, scenario_id, program_id, is_dynamic, current_stage, stage1_json, context_json, status, expedition_id, scores_json, started_at)
+             VALUES (:user_id, :scenario_id, :program_id, :is_dynamic, :current_stage, :stage1_json, :context_json, :status, :expedition_id, :scores_json, NOW())',
             [
                 'user_id' => (int) $data['user_id'],
                 'scenario_id' => $data['scenario_id'] ?? null,
@@ -27,6 +28,7 @@ final class GameSession extends Model
                 'stage1_json' => $data['stage1_json'] ?? null,
                 'context_json' => $data['context_json'] ?? null,
                 'status' => $data['status'] ?? 'in_progress',
+                'expedition_id' => $data['expedition_id'] ?? null,
                 'scores_json' => '{}',
             ],
         );
@@ -68,7 +70,7 @@ final class GameSession extends Model
             'SELECT ' . self::COLUMNS . '
              FROM sessions s
              WHERE s.user_id = :user_id AND s.scenario_id = :scenario_id AND s.status = "in_progress"
-               AND s.context_json IS NOT NULL AND s.started_at > NOW() - INTERVAL 14 DAY
+               AND s.context_json IS NOT NULL AND s.expedition_id IS NULL AND s.started_at > NOW() - INTERVAL 14 DAY
              ORDER BY s.id DESC LIMIT 1',
             ['user_id' => $userId, 'scenario_id' => $scenarioId],
         );
@@ -100,6 +102,19 @@ final class GameSession extends Model
             'context' => json_encode($context, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
             'id' => $sessionId,
         ]);
+    }
+
+    /**
+     * Las partidas antiguas se leen sobre el escenario actual. Antes de editarlo, se les guarda el contenido que se jugó.
+     *
+     * @param list<array<string, mixed>> $steps
+     */
+    public function freezeLegacyContent(int $scenarioId, array $steps): void
+    {
+        $this->query(
+            'UPDATE sessions SET context_json = :context WHERE scenario_id = :id AND is_dynamic = 0 AND status = "completed" AND context_json IS NULL',
+            ['context' => json_encode(['steps' => $steps, 'closing' => ''], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'id' => $scenarioId],
+        );
     }
 
     /** @param array<string, mixed> $content */
@@ -151,7 +166,7 @@ final class GameSession extends Model
         }
 
         return array_map(self::hydrate(...), $this->fetchAll(
-            "SELECT s.id, s.scenario_id, s.is_dynamic, s.program_id, s.status,
+            "SELECT s.id, s.scenario_id, s.expedition_id, s.is_dynamic, s.program_id, s.status,
                     COALESCE(sc.title, p.title, 'Escenario dinámico') AS scenario_title,
                     COALESCE(sc.area, 'dinamico') AS area, COALESCE(sc.difficulty, 'dinamico') AS difficulty,
                     s.final_score, s.score_percent, s.decisions_count, s.completion_percentage, s.started_at, s.completed_at, s.scores_json
@@ -199,6 +214,24 @@ final class GameSession extends Model
         ));
     }
 
+    /** @return array<int, int> Veces que la persona terminó cada escenario */
+    public function timesCompletedByScenario(int $userId): array
+    {
+        return array_map(intval(...), array_column($this->fetchAll(
+            'SELECT scenario_id, COUNT(*) AS times FROM sessions
+             WHERE user_id = :user_id AND scenario_id IS NOT NULL AND status = "completed" GROUP BY scenario_id',
+            ['user_id' => $userId],
+        ), 'times', 'scenario_id'));
+    }
+
+    public function completedBefore(int $userId, int $scenarioId, int $sessionId): bool
+    {
+        return $this->fetchOne(
+            'SELECT id FROM sessions WHERE user_id = :user_id AND scenario_id = :scenario_id AND status = "completed" AND id <> :id LIMIT 1',
+            ['user_id' => $userId, 'scenario_id' => $scenarioId, 'id' => $sessionId],
+        ) !== null;
+    }
+
     /** @return array{total_sessions: int, completed_sessions: int, active_sessions: int, dynamic_sessions: int, avg_score: float} */
     public function getGlobalStats(): array
     {
@@ -228,7 +261,8 @@ final class GameSession extends Model
     {
         $row['scores'] = self::decode($row['scores_json'] ?? null);
         $row['context'] = self::decode($row['context_json'] ?? null);
-        unset($row['scores_json'], $row['context_json']);
+        $row['skills_percent'] = self::decode($row['skills_percent_json'] ?? null);
+        unset($row['scores_json'], $row['context_json'], $row['skills_percent_json']);
 
         return $row;
     }

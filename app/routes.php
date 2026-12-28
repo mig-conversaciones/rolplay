@@ -43,6 +43,19 @@ $router->group('auth', static function (Router $router): void {
     // Rutas y programas para aprendices
     $router->get('/routes', 'RouteController', 'learnerIndex');
     $router->get('/routes/{id}', 'RouteController', 'learnerShow');
+    $router->post('/routes/{id}/expeditions', 'ExpeditionController', 'start');
+    $router->get('/expeditions/{id}', 'ExpeditionController', 'show');
+    $router->get('/expeditions/{id}/play', 'ExpeditionController', 'play');
+    $router->post('/expeditions/{id}/choose', 'ExpeditionController', 'choose');
+    $router->post('/expeditions/{id}/pause', 'ExpeditionController', 'finishPause');
+    $router->post('/expeditions/{id}/abandon', 'ExpeditionController', 'abandon');
+    $router->post('/expeditions/{id}/swap', 'ExpeditionController', 'swap');
+    $router->post('/api/expeditions/{id}/case', 'ExpeditionController', 'resume');
+    $router->post('/api/expeditions/{id}/hint', 'ExpeditionController', 'hint');
+    $router->get('/skills', 'GameController', 'skills');
+    $router->post('/skills', 'GameController', 'unlock');
+    $router->get('/avatar', 'GameController', 'avatar');
+    $router->post('/avatar', 'GameController', 'saveAvatar');
     $router->get('/learner/programs', 'ProgramController', 'learnerIndex');
 
     // Logros
@@ -53,6 +66,11 @@ $router->group('auth', static function (Router $router): void {
 
 $router->group('role:instructor,admin', static function (Router $router): void {
     $router->post('/scenarios/{id}/delete', 'ScenarioController', 'delete');
+    $router->get('/scenarios/{id}/review', 'ScenarioReviewController', 'show');
+    $router->get('/scenarios/{id}/edit', 'ScenarioReviewController', 'edit');
+    $router->post('/scenarios/{id}', 'ScenarioReviewController', 'update');
+    $router->post('/scenarios/{id}/approve', 'ScenarioReviewController', 'approve');
+    $router->post('/scenarios/{id}/hide', 'ScenarioReviewController', 'hide');
 
     $router->get('/instructor', 'InstructorController', 'dashboard');
     $router->get('/instructor/aprendices', 'InstructorController', 'learners');
@@ -67,6 +85,10 @@ $router->group('role:instructor,admin', static function (Router $router): void {
     $router->get('/instructor/routes/{id}/edit', 'RouteController', 'edit');
     $router->post('/instructor/routes/{id}', 'RouteController', 'update');
     $router->get('/instructor/routes/{id}', 'RouteController', 'show');
+    $router->get('/instructor/routes/{id}/expeditions', 'ExpeditionReportController', 'route');
+    $router->get('/instructor/routes/{id}/expeditions/pdf', 'ExpeditionReportController', 'routePdf');
+    $router->get('/instructor/routes/{id}/expeditions/{user}', 'ExpeditionReportController', 'learner');
+    $router->get('/instructor/routes/{id}/expeditions/{user}/pdf', 'ExpeditionReportController', 'learnerPdf');
 
     $router->get('/instructor/programs', 'ProgramController', 'index');
     $router->get('/instructor/programs/create', 'ProgramController', 'create');

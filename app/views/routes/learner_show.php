@@ -3,11 +3,18 @@
  * @var array<string, mixed> $route
  * @var list<array<string, mixed>> $scenarios
  * @var list<int> $completedIds
+ * @var ?int $activeExpedition
  */
 ?>
 <div class="mx-auto max-w-3xl stack">
     <a class="back" href="<?= e(url('/routes')) ?>"><?= icon('back') ?>Mis rutas</a>
     <div class="page-head"><div><h1><?= icon('route', 'h1-icon') ?><?= e($route['name']) ?></h1><p><?= e($route['description']) ?></p></div></div>
+<?php if ($activeExpedition !== null): ?>
+    <section class="card row justify-between" aria-labelledby="en-curso">
+        <div><h2 class="text-lg" id="en-curso">Tienes una expedición en curso</h2><p class="hint">Puedes terminarla. Por ahora no se pueden empezar otras.</p></div>
+        <a class="btn" href="<?= e(url('/expeditions/' . $activeExpedition)) ?>"><?= icon('compass') ?>Continuar expedición</a>
+    </section>
+<?php endif ?>
     <section class="card" aria-label="Escenarios de la ruta">
         <ol class="trail">
 <?php foreach ($scenarios as $scenario): $done = in_array((int) $scenario['id'], $completedIds, true); ?>

@@ -70,6 +70,7 @@ function label(mixed $key): string
         'pending' => 'Pendiente', 'in_progress' => 'En curso', 'completed' => 'Completada',
         'analyzing' => 'Analizando', 'error' => 'Con error',
         'PENDIENTE' => 'Pendiente', 'PROCESANDO' => 'Procesando', 'COMPLETADO' => 'Completado', 'ERROR' => 'Con error',
+        'won' => 'Completada', 'lost' => 'No superada', 'abandoned' => 'Abandonada',
         'good' => 'Acertada', 'neutral' => 'Aceptable', 'bad' => 'Por mejorar', 'god' => 'Acertada',
         'aprendiz' => 'Aprendiz', 'instructor' => 'Instructor', 'admin' => 'Administrador',
         'progreso' => 'Progreso', 'excelencia' => 'Excelencia', 'social' => 'Social', 'especial' => 'Especial',

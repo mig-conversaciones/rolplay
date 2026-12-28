@@ -23,7 +23,7 @@ final class LegacyScoreBackfill extends Model
         foreach ($this->fetchAll('SELECT * FROM sessions WHERE status = "completed" AND score_percent IS NULL') as $session) {
             $steps = (bool) $session['is_dynamic']
                 ? array_map(static fn(string $c): array => ['options' => self::decode($session[$c])['options'] ?? []], ['stage1_json', 'stage2_json', 'stage3_json'])
-                : ($scenarios->findById((int) $session['scenario_id'])['steps'] ?? []);
+                : (self::decode($session['context_json'])['steps'] ?? $scenarios->findById((int) $session['scenario_id'])['steps'] ?? []);
 
             $answers = [];
             foreach ($decisions->listBySession((int) $session['id']) as $decision) {

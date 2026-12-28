@@ -98,7 +98,9 @@ final class ModelsTest extends DatabaseTestCase
         self::assertContains($id, array_column($routes->listForLearnerByFicha('2500'), 'id'));
         self::assertNotContains($id, array_column($routes->listForLearnerByFicha('9999'), 'id'));
         self::assertNotContains($id, array_column($routes->listForLearnerByFicha(''), 'id'));
-        self::assertNull($routes->findByIdForInstructor($id, $this->createUser(['role' => 'instructor'])));
+        $other = $this->createUser(['role' => 'instructor']);
+        self::assertNull($routes->findManageable($id, $other, 'instructor'));
+        self::assertNotNull($routes->findManageable($id, $other, 'admin'));
 
         $routes->update($id, [...$data, 'end_date' => '2020-01-01']);
         self::assertNotContains($id, array_column($routes->listForLearnerByFicha('2500'), 'id'), 'Una ruta vencida no se muestra');

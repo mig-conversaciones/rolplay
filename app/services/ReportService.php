@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\UserMessageException;
+use App\Models\Expedition;
+use App\Models\ExpeditionReport;
 use App\Models\GameSession;
 use App\Models\InstructorReport;
 use TCPDF;
@@ -14,6 +16,7 @@ final class ReportService
 {
     private const array GREEN = [0, 120, 50];
     private const array BLUE = [0, 48, 77];
+    private const int MAX_ROWS = 1000;
 
     public function __construct(
         private readonly InstructorReport $reports = new InstructorReport(),
@@ -49,14 +52,7 @@ final class ReportService
             $this->paragraph($pdf, 'Aún no hay simulaciones completadas con resultado por competencia.');
         }
         foreach ($skills as $skill => $value) {
-            $pdf->setFont('roboto', '', 9);
-            $pdf->Cell(60, 7, self::fit($pdf, label($skill), 60), 0, 0);
-            $pdf->setFillColor(226, 232, 228);
-            $pdf->Rect($pdf->GetX(), $pdf->GetY() + 1.5, 95, 4, 'F');
-            $pdf->setFillColor(...self::GREEN);
-            $pdf->Rect($pdf->GetX(), $pdf->GetY() + 1.5, 95 * max(0, min(100, $value)) / 100, 4, 'F');
-            $pdf->Cell(97, 7, '', 0, 0);
-            $pdf->Cell(20, 7, self::score($value), 0, 1, 'R');
+            $this->bar($pdf, label($skill), $value);
         }
 
         if ($skills !== []) {
@@ -106,6 +102,193 @@ final class ReportService
         return $this->save($pdf, 'informe_ficha_' . (preg_replace('/[^A-Za-z0-9_-]+/', '_', $ficha) ?: 'grupo'));
     }
 
+    /**
+     * Expediciones de una ruta, con los mismos filtros de la pantalla de seguimiento.
+     *
+     * @param array<string, mixed> $route
+     */
+    public function expeditionRoute(array $route, string $ficha = '', string $played = ''): string
+    {
+        $report = new ExpeditionReport();
+        $id = (int) $route['id'];
+        $summary = $report->summary($route, $ficha);
+
+        $pdf = $this->document('Informe de expediciones');
+        $this->facts($pdf, [
+            'Ruta' => (string) $route['name'],
+            'Ficha' => $ficha === '' ? 'Todas' : $ficha,
+            'Fecha del informe' => date('d/m/Y H:i'),
+        ]);
+
+        $this->heading($pdf, 'Resumen');
+        $this->table($pdf, [70, 40], [], [
+            ['Aprendices que jugaron', "{$summary['players']} de {$summary['learners']}"],
+            ['Expediciones completadas', (string) $summary['won']],
+            ['No superadas', (string) $summary['lost']],
+            ['En curso', (string) $summary['active']],
+        ]);
+
+        $support = $report->needSupport($route, $ficha, self::MAX_ROWS);
+        if ($support !== []) {
+            $this->heading($pdf, 'Necesitan acompañamiento');
+            $this->paragraph($pdf, 'Terminaron dos o más expediciones y aún no superan ninguna.');
+            $this->table($pdf, [90, 34, 26, 30], ['Nombre', 'Ficha', 'No superadas', 'Llegó hasta'], array_map(static fn(array $l): array => [
+                (string) $l['name'], (string) $l['ficha'] ?: '—', (string) $l['lost'], self::reached($l),
+            ], $support));
+        }
+
+        $this->expeditionSkills($pdf, $report->skills($id, $ficha));
+
+        $cases = $report->hardestCases($id, $ficha);
+        if ($cases !== []) {
+            $this->heading($pdf, 'Casos con el promedio más bajo');
+            $this->table($pdf, [104, 26, 26, 24], ['Caso', 'Nivel', 'Veces jugado', 'Promedio'], array_map(static fn(array $c): array => [
+                (string) $c['title'], label($c['difficulty']), (string) $c['plays'], self::score($c['average']),
+            ], $cases));
+        }
+
+        $this->heading($pdf, 'Aprendices' . match ($played) {
+            'si' => ' que ya jugaron', 'no' => ' que aún no juegan', default => ''
+        });
+        $learners = $report->learners($route, $ficha, $played, 1, self::MAX_ROWS);
+        if ($learners === []) {
+            $this->paragraph($pdf, 'No hay aprendices para mostrar.');
+        } else {
+            $this->table($pdf, [58, 26, 18, 24, 28, 26], ['Nombre', 'Ficha', 'Intentos', 'Completadas', 'Llegó hasta', 'Último intento'], array_map(static fn(array $l): array => [
+                (string) $l['name'], (string) $l['ficha'] ?: '—', (string) $l['attempts'], (string) $l['won'], self::reached($l), format_date($l['last_started']),
+            ], $learners));
+        }
+        $total = $report->countLearners($route, $ficha, $played);
+        if ($total > count($learners)) {
+            $this->paragraph($pdf, 'Se muestran ' . count($learners) . " de {$total}. Filtra por ficha para ver el resto.");
+        }
+
+        return $this->save($pdf, 'expediciones_ruta_' . $id);
+    }
+
+    /**
+     * Expediciones de una persona en una ruta.
+     *
+     * @param array<string, mixed> $route
+     * @param array<string, mixed> $learner Fila de ExpeditionReport::learner
+     */
+    public function expeditionLearner(array $route, array $learner): string
+    {
+        $userId = (int) $learner['user_id'];
+        $attempts = (new Expedition())->listByRoute($userId, (int) $route['id'], 100);
+
+        $pdf = $this->document('Informe de expedición');
+        $this->facts($pdf, [
+            'Nombre' => (string) $learner['name'],
+            'Ficha' => (string) $learner['ficha'] ?: 'Sin ficha',
+            'Ruta' => (string) $route['name'],
+            'Fecha del informe' => date('d/m/Y H:i'),
+        ]);
+
+        $this->heading($pdf, 'Resumen');
+        $this->table($pdf, [70, 40], [], [
+            ['Intentos', (string) $learner['attempts']],
+            ['Completadas', (string) $learner['won']],
+            ['Llegó hasta', self::reached($learner)],
+        ]);
+        $this->expeditionSkills($pdf, (new ExpeditionReport())->skills((int) $route['id'], userId: $userId));
+
+        $lessons = (new ExpeditionService())->latestLessons($attempts);
+        if ($lessons !== []) {
+            $this->heading($pdf, 'Para conversar');
+            $this->paragraph($pdf, 'Decisiones por mejorar en su expedición terminada más reciente.');
+            foreach ($lessons as $lesson) {
+                $this->lesson($pdf, $lesson);
+            }
+        }
+
+        if ($attempts !== []) {
+            $this->heading($pdf, 'Intentos');
+            $this->paragraph($pdf, ((int) $learner['attempts'] > count($attempts) ? 'Los ' . count($attempts) . ' más recientes. ' : '') . 'El resultado de cada caso es sobre 100.');
+        }
+        foreach ($attempts as $attempt) {
+            $rows = [];
+            foreach ($attempt['map']['stops'] as $index => $stop) {
+                if ($stop['result'] !== null) {
+                    $option = $stop['options'][$stop['chosen']];
+                    $rows[] = $option['type'] === 'case'
+                        ? [($index + 1) . '. ' . $option['title'], self::score($stop['result']['percent'])]
+                        : [($index + 1) . '. Pausa de reflexión', '—'];
+                }
+            }
+            self::keep($pdf, 17 + 7 * count($rows));
+            $pdf->Ln(2);
+            $pdf->setFont('roboto', 'B', 9);
+            $pdf->Cell(0, 7, format_date($attempt['started_at'], true) . ' · ' . ($attempt['status'] === 'active' ? 'En curso' : label($attempt['status']))
+                . ' · Parada ' . ($attempt['current_stop'] + 1) . ' de ' . count($attempt['map']['stops']) . ' · Confianza ' . $attempt['confidence'], 0, 1);
+            $rows === [] ? $this->paragraph($pdf, 'Sin paradas terminadas.') : $this->table($pdf, [152, 28], ['Parada', 'Resultado'], $rows);
+        }
+
+        return $this->save($pdf, 'expediciones_aprendiz_' . $userId);
+    }
+
+    /** @param list<array{skill: string, average: float, cases: int}> $skills */
+    private function expeditionSkills(TCPDF $pdf, array $skills): void
+    {
+        $this->heading($pdf, 'Resultados por competencia');
+        $this->paragraph($pdf, $skills === [] ? 'Aún no hay casos terminados.' : 'Promedio sobre 100 en los casos terminados. Las primeras son las que más conviene reforzar.');
+        foreach ($skills as $skill) {
+            $this->bar($pdf, label($skill['skill']) . ' · ' . $skill['cases'] . ($skill['cases'] === 1 ? ' caso' : ' casos'), $skill['average']);
+        }
+    }
+
+    /** @param array<string, mixed> $lesson */
+    private function lesson(TCPDF $pdf, array $lesson): void
+    {
+        $parts = [
+            ['B', (string) $lesson['case']],
+            ['', (string) $lesson['text']],
+            ['', 'Eligió: ' . $lesson['choice']],
+            ['', 'Funcionaba mejor: ' . $lesson['better']],
+        ];
+        $height = 3.0;
+        foreach ($parts as [$style, $text]) {
+            $pdf->setFont('roboto', $style, 9);
+            $height += $pdf->getStringHeight(0, $text);
+        }
+        self::keep($pdf, $height);
+        $pdf->Ln(3);
+        foreach ($parts as [$style, $text]) {
+            $pdf->setFont('roboto', $style, 9);
+            $pdf->MultiCell(0, 5, $text, 0, 'L');
+        }
+    }
+
+    private function bar(TCPDF $pdf, string $name, float $value): void
+    {
+        $pdf->setFont('roboto', '', 9);
+        $pdf->Cell(60, 7, self::fit($pdf, $name, 60), 0, 0);
+        $pdf->setFillColor(226, 232, 228);
+        $pdf->Rect($pdf->GetX(), $pdf->GetY() + 1.5, 95, 4, 'F');
+        $pdf->setFillColor(...self::GREEN);
+        $pdf->Rect($pdf->GetX(), $pdf->GetY() + 1.5, 95 * max(0, min(100, $value)) / 100, 4, 'F');
+        $pdf->Cell(97, 7, '', 0, 0);
+        $pdf->Cell(20, 7, self::score($value), 0, 1, 'R');
+    }
+
+    /** Pasa de página si lo siguiente no cabe entero. */
+    private static function keep(TCPDF $pdf, float $height): void
+    {
+        if ($pdf->GetY() + $height > $pdf->getPageHeight() - 18) {
+            $pdf->AddPage();
+        }
+    }
+
+    /** @param array<string, mixed> $learner */
+    private static function reached(array $learner): string
+    {
+        return match (true) {
+            (int) $learner['attempts'] === 0 => 'Aún no juega',
+            (int) $learner['won'] > 0 => 'El final',
+            default => 'Parada ' . (int) $learner['furthest_stop'] . ' de ' . count(ExpeditionRules::LEVELS),
+        };
+    }
+
     private function document(string $title): TCPDF
     {
         // TCPDF busca las fuentes aquí; están generadas y versionadas porque el servidor no puede crearlas.
@@ -138,6 +321,7 @@ final class ReportService
 
     private function heading(TCPDF $pdf, string $text): void
     {
+        self::keep($pdf, 30); // Un título no debe quedar solo al final de la página.
         $pdf->Ln(5);
         $pdf->setFont('roboto', 'B', 12);
         $pdf->setTextColor(...self::BLUE);

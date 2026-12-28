@@ -11,14 +11,20 @@ final class View
     /** @param array<string, mixed> $data */
     public static function render(string $view, array $data = [], string $layout = 'main'): void
     {
-        $content = self::capture($view, $data);
+        // Las pantallas de juego necesitan los datos comunes también dentro del contenido.
+        $game = $layout === 'game' ? (new LayoutDataProvider())->game() : [];
+        $content = self::capture($view, [...$data, ...$game]);
 
         if (!headers_sent()) {
             header('Content-Type: text/html; charset=utf-8');
             SecurityHeaders::send((bool) ($data['usesPuter'] ?? false));
         }
 
-        $layoutData = $layout === 'main' ? (new LayoutDataProvider())->data() : LayoutDataProvider::minimal();
+        $layoutData = match ($layout) {
+            'main' => (new LayoutDataProvider())->data(),
+            'game' => $game,
+            default => LayoutDataProvider::minimal(),
+        };
         echo self::capture('layouts/' . $layout, [...$data, ...$layoutData, 'content' => $content]);
     }
 

@@ -7,10 +7,11 @@ namespace App\Controllers;
 use App\Core\Controller;
 use App\Core\Database;
 use App\Models\GameSession;
-use App\Models\Program;
 use App\Models\Route;
 use App\Models\Scenario;
+use App\Services\ExpeditionService;
 use App\Services\PuterSettings;
+use App\Services\ScenarioReviewService;
 
 final class ScenarioController extends Controller
 {
@@ -24,7 +25,9 @@ final class ScenarioController extends Controller
 
         // Mientras la ficha tenga una ruta sin terminar, se muestran solo los escenarios que faltan.
         if ($user['role'] === 'aprendiz' && $user['ficha'] !== '') {
-            $assigned = array_merge(...array_column((new Route())->listForLearnerByFicha($user['ficha']), 'scenario_ids'));
+            // Las expediciones se juegan desde su mapa: no limitan la práctica libre.
+            $routes = array_filter((new Route())->listForLearnerByFicha($user['ficha']), static fn(array $r): bool => $r['mode'] !== 'expedicion' || !ExpeditionService::enabled());
+            $assigned = array_merge(...array_column($routes, 'scenario_ids'));
             $pending = $scenarios->listActiveByIds(array_values(array_diff(array_unique(array_map(intval(...), $assigned)), $completed)));
             if ($pending !== []) {
                 $list = $pending;
@@ -42,7 +45,14 @@ final class ScenarioController extends Controller
 
     public function show(string $id): void
     {
-        $scenario = (new Scenario())->findActiveById((int) $id) ?? $this->notFound('Este escenario no está disponible.');
+        $scenario = (new Scenario())->findById((int) $id);
+        $isStaff = $this->user()['role'] !== 'aprendiz';
+        if ($scenario !== null && $isStaff && !(bool) $scenario['is_active']) {
+            $this->redirect("/scenarios/{$id}/review");
+        }
+        if ($scenario === null || !(bool) $scenario['is_active']) {
+            $this->notFound('Este escenario no está disponible.');
+        }
         $playable = count(array_filter($scenario['steps'], static fn(array $s): bool => count($s['options']) >= 2));
         $puter = PuterSettings::forClient();
 
@@ -51,7 +61,7 @@ final class ScenarioController extends Controller
             'scenario' => $scenario,
             'steps' => $playable < 2 ? 3 : $playable,
             'resumable' => (new GameSession())->findResumable($this->user()['id'], (int) $id) !== null,
-            'canManage' => $this->canManage($scenario),
+            'isStaff' => $isStaff,
             'puter' => $puter,
             'usesPuter' => $puter['enabled'] && $playable < 2,
         ]);
@@ -61,7 +71,7 @@ final class ScenarioController extends Controller
     {
         $scenarios = new Scenario();
         $scenario = $scenarios->findById((int) $id) ?? $this->notFound('Este escenario ya no existe.');
-        if (!$this->canManage($scenario)) {
+        if (!ScenarioReviewService::canManage($this->user(), $scenario)) {
             $this->redirectWithFlash("/scenarios/{$id}", 'error', 'Solo puedes eliminar escenarios de tus programas.');
         }
 
@@ -76,15 +86,5 @@ final class ScenarioController extends Controller
             $this->user()['role'] === 'admin' => '/admin/scenarios',
             default => '/scenarios',
         }, 'success', 'El escenario quedó eliminado.');
-    }
-
-    /** @param array<string, mixed> $scenario */
-    private function canManage(array $scenario): bool
-    {
-        $user = $this->user();
-        $programId = (int) ($scenario['program_id'] ?? 0);
-
-        return $user['role'] === 'admin'
-            || ($user['role'] === 'instructor' && $programId > 0 && (new Program())->findByIdForInstructor($programId, $user['id']) !== null);
     }
 }

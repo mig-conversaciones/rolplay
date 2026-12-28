@@ -12,6 +12,7 @@ $switch = static fn(string $key, string $label, string $hint): string => '<label
             <?= $switch('gamification_achievements_enabled', 'Logros', 'Los aprendices ganan reconocimientos al terminar simulaciones.') ?>
             <?= $switch('gamification_ranking_enabled', 'Ranking', 'Los aprendices ven la tabla de posiciones.') ?>
             <?= $switch('gamification_notifications_enabled', 'Notificaciones', 'Avisa cuando alguien obtiene un logro.') ?>
+            <?= $switch('gamification_expeditions_enabled', 'Modo Expedición', 'Si lo apagas, esas rutas se muestran como lista y nadie empieza expediciones nuevas. Las que están en curso se pueden terminar y no se pierde nada.') ?>
             <?= $switch('maintenance_mode', 'Modo mantenimiento', 'Solo las cuentas de administración podrán usar la plataforma.') ?>
         </fieldset>
         <fieldset class="form">

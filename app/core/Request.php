@@ -32,8 +32,12 @@ final class Request
     /** Texto de varias líneas: conserva los saltos. */
     public static function postMultiline(string $key): string
     {
-        $value = $_POST[$key] ?? '';
+        return self::multiline($_POST[$key] ?? '');
+    }
 
+    /** La misma limpieza para un valor suelto, como los de un formulario con listas. */
+    public static function multiline(mixed $value): string
+    {
         return is_string($value) ? self::clean(str_replace("\r\n", "\n", $value), '/[^\P{C}\n\t]+/u') : '';
     }
 

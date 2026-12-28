@@ -58,7 +58,7 @@ $lines = array_filter(array_map(trim(...), explode("\n", (string) $program['comp
 <?php else: ?>
                 <ul class="plain-list">
 <?php foreach ($scenarios as $scenario): ?>
-                    <li class="flex flex-wrap items-center justify-between gap-3"><div class="min-w-0"><h3><a href="<?= e(url('/scenarios/' . (int) $scenario['id'])) ?>"><?= e($scenario['title']) ?></a></h3><p class="hint"><?= e(label($scenario['difficulty'])) ?> · <?= e(format_date($scenario['created_at'])) ?></p></div></li>
+                    <li class="flex flex-wrap items-center justify-between gap-3"><div class="min-w-0"><h3><a href="<?= e(url('/scenarios/' . (int) $scenario['id'] . '/review')) ?>"><?= e($scenario['title']) ?></a></h3><p class="hint"><?= e(label($scenario['difficulty'])) ?> · <?= e(format_date($scenario['created_at'])) ?></p></div><?= badge(...\App\Services\ScenarioReviewService::status($scenario)) ?></li>
 <?php endforeach ?>
                 </ul>
 <?php endif ?>
@@ -66,6 +66,7 @@ $lines = array_filter(array_map(trim(...), explode("\n", (string) $program['comp
                 <form class="form border-t border-line pt-5" id="generar">
                     <?= field('focus', 'Competencia que quieres enfatizar', ['hint' => 'Si la dejas vacía, se usan todas las del programa.', 'attrs' => ['maxlength' => 200]]) ?>
                     <button class="btn"><?= icon('sparkles') ?>Generar escenario con IA</button>
+                    <p class="hint">Quedará como borrador. Los aprendices lo verán cuando lo apruebes.</p>
                     <div id="estado" aria-live="polite"></div>
                 </form>
 <?php endif ?>
